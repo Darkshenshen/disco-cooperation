@@ -1,0 +1,155 @@
+import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
+import { orderedEvents, filterEvents, replayEvents, memberLastUpdate, decodeToolResult, validateSnapshot } from './graph.js';
+import { portraitFor, ensurePortraits } from './portraits.js';
+import { eventPresentation, createPortraitLoader } from './dialogue.js';
+import { buildOverview, latestSpeakerMessage, createRecordTracker, effectiveMemberStatus, memberRecentActivity } from './overview.js';
+import { createDisplayRequest } from './display.js';
+import { renderSwarmGraph } from './swarm-graph.js';
+
+const $ = id => document.getElementById(id);
+const state = { teams: [], snapshot: null, tab: 'overview', query: '', member: '', connected: false, loading: false, live: true, cursor: 0, limit: 100, error: '', portraitError: '', warnings: [], lastRefresh: null, generation: 0, selectedKey: '', playTimer: null, expandedStreams:new Set(), progressExpanded:false, enteringEvents:new Set(), enteringMembers:new Set(), memberActivityIds:new Set() };
+const eventTracker=createRecordTracker(),memberTracker=createRecordTracker();
+const labels = {active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
+const types = {message:'消息',status:'状态',assignment:'分派',progress:'进展',blocker:'阻塞',verification:'验证',lifecycle:'团队事件'};
+const keyOf = team => JSON.stringify([team.workspace, team.teamId]);
+const str = value => typeof value === 'string' ? value : '';
+function node(tag, className, text) { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = String(text); return el; }
+function time(at, full = false) { const date = new Date(at); return Number.isNaN(date.getTime()) ? '时间未记录' : date.toLocaleString('zh-CN',full ? {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false} : {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); }
+function name(id) { return id === 'leader' ? '主协调者' : state.snapshot?.members.find(m => m.id === id)?.name || id || '团队'; }
+function badge(status) { return node('span', `badge ${/^[a-z]+$/.test(status) ? status : ''}`, labels[status] || status || '未登记'); }
+function avatar(id) {
+  const portrait=portraitFor(id),teamKey=state.selectedKey;const box=node('span','avatar skill-portrait');
+  const fallback=node('span','portrait-fallback',id==='leader'?'主':String(id||'·').slice(0,2));
+  fallback.setAttribute('aria-hidden','true');box.append(fallback);box.title=`${name(id)} · ${portrait.name}`;
+  if(portrait.src){const img=node('img','portrait-image');img.width=720;img.height=1000;img.alt=`${name(id)}的技能头像：${portrait.name}`;img.decoding='async';img.onload=()=>{fallback.hidden=true;};img.onerror=()=>{img.hidden=true;fallback.hidden=false;if(box.isConnected&&teamKey===state.selectedKey)portraitDisplayError();};img.src=portrait.src;box.append(img);}
+  return box;
+}
+function showPortraitNotice(){ $('portrait-notice').hidden=!state.portraitError;$('portrait-error').textContent=state.portraitError;$('retry-portraits').disabled=!state.connected; }
+function portraitDisplayError(){state.portraitError='部分头像无法显示，成员身份仍以名称为准。';showPortraitNotice();}
+function empty(title, body, icon = '✳') { const el = node('div','empty'); el.append(node('div','empty-icon',icon),node('h2','',title),node('p','',body)); return el; }
+function sectionLabel(left, right) { const el = node('div','section-label'); el.append(node('span','',left),node('span','',right)); return el; }
+function showNotice() { const messages = [state.error,...state.warnings.map(w => typeof w === 'string' ? w : w.message || JSON.stringify(w))].filter(Boolean); $('notice').hidden = !messages.length; $('notice').textContent = messages.join('\n'); }
+function stopReplay() { clearInterval(state.playTimer); state.playTimer = null; $('play').textContent = '▶'; $('play').setAttribute('aria-label','播放时间线'); }
+function filtered(events = state.snapshot?.events || []) { return filterEvents(events, {query:state.query,member:state.member,participants:Object.fromEntries([['leader','主协调者'],...(state.snapshot?.members||[]).map(m=>[m.id,m.name])])}); }
+function openDialog(title, content) { state.returnFocus = document.activeElement; $('dialog-title').textContent = title; $('dialog-body').replaceChildren(content); $('dialog-backdrop').hidden = false; $('close-dialog').focus(); }
+function closeDialog() { $('dialog-backdrop').hidden = true; const target=state.returnFocus?.isConnected?state.returnFocus:[...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===state.returnFocus?.dataset?.focusKey);target?.focus(); }
+function eventDetails(event) { const content = node('div'); content.append(node('p','detail-meta',`${name(event.from)}${event.to?.length ? ` → ${event.to.map(name).join('、')}` : ''} · ${time(event.at,true)} · ${types[event.type] || event.type}`),node('p','detail-text',event.text)); openDialog('记录详情', content); }
+function memberDetails(member) { const effective=effectiveMemberStatus(member,state.snapshot.events); const dl = node('dl','detail-fields'); for (const [label,value] of [['职责',member.focus],['交付物',member.deliverable],['当前记录状态',labels[effective] || effective],['成员登记状态',labels[member.status] || member.status],['最近相关记录',member.updatedAt || memberLastUpdate(member.id,state.snapshot.events)],['模型',member.model || '未记录'],['Agent',member.agentPath],['工作目录',member.cwd]]) { dl.append(node('dt','',label),node('dd','',value || '未记录')); } openDialog(member.name || member.id,dl); }
+
+function chooseMember(id,{board=false}={}){state.member=id;$('member-filter').value=id;state.limit=100;if(board){state.query='';$('search').value='';setTab('board');return;}renderViews();}
+function leaderDetails(){const latest=buildOverview(state.snapshot).coordinator.latest;if(latest)eventDetails(latest);else openDialog('主协调者',node('p','detail-text','尚无已记录的协调者发言或分派。'));}
+function takeEntrance(ids,id,active){if(!active||!ids.has(id))return '';ids.delete(id);return ' is-entering';}
+function renderOverview(){
+  const root=$('overview');root.replaceChildren();
+  if(!state.snapshot){root.append(state.error?empty('无法读取团队总览','查看上方错误信息后重试。'):empty(state.connected?'还没有团队记录':'等待宿主连接','团队登记后，这里显示目标、成员进展和工作流。'));return;}
+  const overview=buildOverview(state.snapshot),{goal,progress}=overview;
+  const goalCard=node('section','overview-goal');goalCard.append(node('span','overview-kicker','目标'),node('h2','',goal.title));if(goal.description)goalCard.append(node('p','',goal.description));root.append(goalCard);
+  const progressCard=node('details','overview-progress');progressCard.open=state.progressExpanded;
+  const summary=node('summary','progress-summary');summary.dataset.focusKey='progress-summary';summary.append(node('span','',progress.total?`${progress.completed} / ${progress.total} 位成员已记录完成`:'尚无已登记成员'));
+  if(progress.total){const track=node('span','progress-track');track.setAttribute('role','progressbar');track.setAttribute('aria-label','已记录完成的成员');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax',String(progress.total));track.setAttribute('aria-valuenow',String(progress.completed));const fill=node('span','progress-fill');fill.style.width=`${progress.ratio*100}%`;track.append(fill);summary.append(track);}
+  const breakdown=node('div','progress-breakdown');for(const [key,label] of [['completed','已完成'],['active','进行中'],['reported','已汇报'],['blocked','有阻塞'],['pending','待处理'],['archived','已归档'],['other','其他状态']])if(progress[key])breakdown.append(node('span','',`${label} ${progress[key]}`));if(!progress.total)breakdown.append(node('span','','成员登记后显示进展。'));breakdown.append(node('p','detail-meta','结合成员登记状态与明确验收记录统计；已汇报、已归档分别列出。'));
+  progressCard.append(summary,breakdown);progressCard.ontoggle=()=>{if(progressCard.isConnected)state.progressExpanded=progressCard.open;};root.append(progressCard);
+  root.append(sectionLabel('工作流',`${overview.workstreams.length} 位成员职责`));const streams=node('div','workstream-list');
+  const visible=overview.workstreams.filter(member=>!state.member||member.id===state.member);
+  if(!visible.length)streams.append(node('p','detail-meta',state.member==='leader'?'当前选择主协调者，协调记录见下方。':'当前选择没有对应的成员工作流。'));
+  for(const member of visible){
+    const stream=node('details','workstream');stream.open=state.expandedStreams.has(member.id);
+    const heading=node('summary','workstream-summary');heading.dataset.focusKey=`stream:${member.id}`;heading.append(node('span','workstream-name',member.name||member.id),node('span','workstream-status',labels[member.status]||member.status||'未登记'),node('span','workstream-count',`${member.recordCount} 条记录`),node('span','workstream-focus',member.focus||member.deliverable||'职责未记录'));
+    const body=node('div','workstream-body'),fields=node('dl','detail-fields');for(const [label,value] of [['职责',member.focus],['交付物',member.deliverable]])fields.append(node('dt','',label),node('dd','',value||'未记录'));body.append(fields);
+    if(member.latest){body.append(node('p','detail-meta',`最近相关记录 · ${time(member.latest.at,true)}`),node('p','workstream-latest',member.latest.text));}
+    const view=node('button','text-button','查看相关对话');view.dataset.focusKey=`stream-view:${member.id}`;view.onclick=()=>chooseMember(member.id,{board:true});body.append(view);stream.append(heading,body);stream.ontoggle=()=>{if(stream.isConnected){if(stream.open)state.expandedStreams.add(member.id);else state.expandedStreams.delete(member.id);}};streams.append(stream);
+  }
+  root.append(streams,sectionLabel('团队成员',`${state.snapshot.members.length+1} 位 · 含主协调者`));
+  const coordinator=node('button','coordinator-card');coordinator.dataset.focusKey='coordinator-overview';const copy=node('span','coordinator-copy');copy.append(node('strong','','主协调者'),node('span','coordinator-preview',overview.coordinator.latest?.text||'尚无已记录的协调者发言或分派。'));coordinator.append(avatar('leader'),copy);coordinator.onclick=leaderDetails;root.append(coordinator);
+  const selector=node('div','member-selector');selector.setAttribute('role','group');selector.setAttribute('aria-label','按成员筛选工作流');
+  for(const member of [{id:'',name:'全部'},{id:'leader',name:'主协调者'},...state.snapshot.members]){const button=node('button','member-chip'+takeEntrance(state.enteringMembers,member.id,state.tab==='overview'));button.dataset.focusKey=`chip:${member.id}`;button.setAttribute('aria-pressed',String(state.member===member.id));button.setAttribute('aria-label',`查看${member.name||member.id}的工作流`);button.append(member.id?avatar(member.id):node('span','member-all-icon','◎'),node('span','member-chip-caption',member.name||member.id));button.onclick=()=>chooseMember(member.id);selector.append(button);}root.append(selector);
+}
+
+function renderBoard() {
+  const root = $('board'); root.replaceChildren();
+  if (!state.snapshot) { root.append(state.error ? empty(state.connected?'无法读取团队记录':'宿主桥不可用',state.connected?'查看上方错误信息。修复记录来源后，点击刷新重试。':'请从 Codex 的 Teammode 原生侧栏重新打开此视图。') : empty(state.connected ? '还没有团队记录' : '等待宿主连接',state.connected ? '在主会话中登记工作目录后，点击刷新即可查看团队。' : '请从 Codex 的 Teammode 原生侧栏打开此视图。')); return; }
+  const events = filtered(); root.append(sectionLabel('团队对话',`${events.length} 条记录 · 时间正序`));
+  if (!events.length) { root.append(empty(state.snapshot.events.length ? '没有匹配的记录' : '团队尚无事件',state.snapshot.events.length ? '试试其他关键词或切换成员筛选。' : '成员记录进展或消息后，会在这里显示。','☷')); return; }
+  const list = node('div','event-list dialogue-list');
+  for (const event of events.slice(-state.limit)) {
+    const presentation=eventPresentation(event);const isDialogue=presentation.kind==='dialogue';
+    const row = node('div',`event-row ${isDialogue?'dialogue-turn':'system-note'}${takeEntrance(state.enteringEvents,event.id,state.tab==='board')}`); const card = node('article','event-card'); const top = node('div','event-top');
+    top.append(node('span','event-author',isDialogue?`@${name(presentation.speaker)}`:`${types[event.type]||event.type}${presentation.speaker?` · ${name(presentation.speaker)}`:''}`));
+    if (event.to?.length) top.append(node('span','event-target',`→ ${event.to.map(id=>`@${name(id)}`).join(' ')}`));
+    const meta=node('span','event-meta-right');meta.append(node('span','event-sequence',`#${event.seq ?? '—'}`),node('time','event-time',time(event.at,true)));top.append(meta);card.append(top);
+    card.append(node('p','event-text',event.text || '无附加说明')); const bottom = node('div','event-bottom');if(event.status) bottom.append(badge(event.status));const details=node('button','event-details text-button','查看详情');details.dataset.focusKey=`event:${event.id}`;details.setAttribute('aria-label',`查看记录 ${event.seq ?? event.id} 的详情`);details.onclick=()=>eventDetails(event);bottom.append(details);card.append(bottom);if(isDialogue)row.append(avatar(presentation.speaker));row.append(card);list.append(row);
+  }
+  if(events.length > state.limit) { const more=node('button','load-more',`显示更早记录（还有 ${events.length-state.limit} 条）`); more.dataset.focusKey='more';more.onclick=()=>{state.limit+=100;renderBoard();}; root.append(more); } root.append(list);const latest=node('button','jump-latest','↓ 跳至最新');latest.dataset.focusKey='jump-latest';latest.onclick=()=>{list.lastElementChild?.scrollIntoView({block:'end',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};root.append(latest);
+}
+function renderMembers() {
+  const root=$('members'); root.replaceChildren(); if(!state.snapshot) { root.append(empty('等待团队记录','连接后选择团队，即可查看成员职责与交付物。')); return; }
+  const query=state.query.trim().toLocaleLowerCase();const all=[{id:'leader',name:'主协调者',focus:'协调团队',coordinator:true},...state.snapshot.members];
+  const members=all.filter(m=>(!state.member||m.id===state.member)&&(!query||[m.name,m.id,m.focus,m.deliverable,m.agentPath,latestSpeakerMessage(m.id,state.snapshot.events)?.text].join(' ').toLocaleLowerCase().includes(query)));
+  if(!members.length){root.append(empty('没有匹配的成员','清除筛选或在团队中登记成员。','◎'));return;}
+  let teamLabel=false;
+  for(const member of members){
+    if(!member.coordinator&&!teamLabel){root.append(sectionLabel('TEAM',`${state.snapshot.members.length} 位成员`));teamLabel=true;}
+    const latest=latestSpeakerMessage(member.id,state.snapshot.events);const card=node('button','member-row'+(member.coordinator?' coordinator-row':'')+takeEntrance(state.enteringMembers,member.id,state.tab==='members'));card.dataset.focusKey=`member:${member.id}`;
+    const copy=node('span','member-row-copy'),head=node('span','member-row-head');head.append(node('strong','member-name',`@${member.name||member.id}`),node('span','member-role',member.focus||'职责未记录'));
+    const meta=node('span','member-meta-inline');if(member.model)meta.append(node('span','',member.model));if(latest)meta.append(node('span','',`#${latest.seq ?? '—'}`));if(!member.coordinator)meta.append(badge(effectiveMemberStatus(member,state.snapshot.events)));if(memberRecentActivity(latest)){const activity=node('span','recorded-active'+(state.tab==='members'&&state.memberActivityIds.delete(latest.id)?' is-recent':''),'近期活跃');activity.title='该成员在最近 60 秒内有自己的已记录消息；不代表实时调度状态。';meta.append(activity);}head.append(meta);
+    copy.append(head,node('span','member-preview',latest?.text||'暂无已记录发言'));card.append(avatar(member.id),copy);card.onclick=()=>member.coordinator?leaderDetails():memberDetails(member);root.append(card);
+  }
+}
+function renderGraph() {
+  const all=orderedEvents(state.snapshot?.events||[]),count=state.live?all.length:Math.min(state.cursor,all.length),events=filtered(replayEvents(all,count));
+  $('timeline').max=all.length;$('timeline').value=count;$('timeline').disabled=!all.length;$('play').disabled=!all.length;$('live').classList.toggle('active',state.live);$('live').textContent=state.live?'最新记录':'返回最新';$('replay-position').textContent=`${count} / ${all.length}`;$('replay-time').textContent=count?`${state.live?'截至':'回放至'} ${time(all[count-1].at,true)}`:'时间线起点';
+  renderSwarmGraph({root:$('graph'),details:$('edge-details'),snapshot:state.snapshot,events,portraitFor,name,live:state.live,cutoffAt:count?all[count-1].at:null,active:state.tab==='graph',selectedMember:state.member,motionKey:JSON.stringify([state.selectedKey,state.query,state.member]),onSelect:id=>chooseMember(id),onPortraitError:portraitDisplayError,onEdge:edge=>{const detail=node('div');for(const event of edge.events)detail.append(node('p','detail-meta',time(event.at,true)),node('p','detail-text',event.text),node('hr'));openDialog(`${name(edge.from)} → ${name(edge.to)}`,detail);}});
+}
+function renderViews(){ const focusKey=document.activeElement?.dataset?.focusKey;renderOverview();renderBoard();renderMembers();state.memberActivityIds.clear();renderGraph();$('board-count').textContent=state.snapshot?.events.length||0;$('members-count').textContent=state.snapshot?state.snapshot.members.length+1:0;if(focusKey&&$('dialog-backdrop').hidden)[...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===focusKey)?.focus({preventScroll:true}); }
+function renderOptions(){const select=$('team-select');select.replaceChildren();if(!state.teams.length) select.append(new Option(state.connected?'暂无已登记团队':'宿主未连接',''));for(const team of state.teams) select.append(new Option(team.name || team.teamId,keyOf(team)));select.value=state.selectedKey;select.disabled=!state.teams.length;const member=$('member-filter');member.replaceChildren(new Option('全部成员',''),new Option('主协调者','leader'));for(const m of state.snapshot?.members||[])member.append(new Option(m.name||m.id,m.id));if(state.member && ![...member.options].some(o=>o.value===state.member))state.member='';member.value=state.member;$('team-status').replaceWith(Object.assign(badge(state.snapshot?.team.status),{id:'team-status'}));}
+function setTab(tab,animate=true){const changed=state.tab!==tab;state.tab=tab;for(const button of document.querySelectorAll('[data-tab]')){const selected=button.dataset.tab===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;const panel=$(`panel-${button.dataset.tab}`);panel.hidden=!selected;panel.classList.remove('panel-enter');if(selected&&changed&&animate){void panel.offsetWidth;panel.classList.add('panel-enter');}}$('filters').hidden=tab==='overview';$('search').placeholder=tab==='members'?'搜索成员、职责、发言…':'搜索消息、职责、成员…';renderViews();}
+
+const bridge = new App({name:'Teammode',version:'1.2.0'},{availableDisplayModes:['fullscreen']});
+const requestDisplay=createDisplayRequest(bridge);
+const portraitLoader=createPortraitLoader(ids=>ensurePortraits(bridge,ids));
+async function requestPortraits(retry=false){
+  if(!state.connected||!state.snapshot)return;
+  const generation=state.generation,key=state.selectedKey;
+  if(retry){state.portraitError='';showPortraitNotice();}
+  try{const changed=await portraitLoader.load(key,['leader',...state.snapshot.members.map(m=>m.id)],retry);if(changed&&generation===state.generation&&key===state.selectedKey&&state.connected){state.portraitError='';renderViews();showPortraitNotice();}}
+  catch(error){if(generation===state.generation&&key===state.selectedKey&&state.connected){state.portraitError=`头像加载失败：${error.message}。成员记录仍可阅读。`;showPortraitNotice();}}
+}
+function applyContext(context){if(context?.theme)applyDocumentTheme(context.theme);if(context?.styles?.variables)applyHostStyleVariables(context.styles.variables);}
+async function call(name,args={}) {return decodeToolResult(await bridge.callServerTool({name,arguments:args},{timeout:15000}));}
+async function refresh(){
+  if(!state.connected || state.loading)return;state.loading=true;const generation=state.generation;$('refresh').disabled=true;$('app').setAttribute('aria-busy','true');
+  try {const list=await call('teammode_list');if(!Array.isArray(list.teams)||list.teams.some(t=>!t || typeof t.workspace!=='string' || typeof t.teamId!=='string'))throw new Error('团队列表格式无效');if(generation!==state.generation || !state.connected)return;state.teams=list.teams;state.warnings=Array.isArray(list.warnings)?list.warnings:[];if(!state.teams.some(t=>keyOf(t)===state.selectedKey)){state.selectedKey=state.teams[0]?keyOf(state.teams[0]):'';portraitLoader.invalidate();state.expandedStreams.clear();state.progressExpanded=false;state.enteringEvents.clear();state.enteringMembers.clear();state.memberActivityIds.clear();state.portraitError='';showPortraitNotice();state.snapshot=null;state.member='';state.live=true;}const selected=state.teams.find(t=>keyOf(t)===state.selectedKey);if(selected){const snapshot=validateSnapshot(await call('teammode_snapshot',{workspace:selected.workspace,teamId:selected.teamId}));if(generation!==state.generation || !state.connected)return;state.snapshot=snapshot;const newEvents=eventTracker.update(state.selectedKey,snapshot.events.map(e=>e.id));state.memberActivityIds=state.tab==='members'?new Set(newEvents):new Set();for(const id of newEvents)state.enteringEvents.add(id);for(const id of memberTracker.update(state.selectedKey,snapshot.members.map(m=>m.id)))state.enteringMembers.add(id);state.warnings.push(...(Array.isArray(snapshot.warnings)?snapshot.warnings:[]));}else state.snapshot=null;state.error='';state.lastRefresh=new Date().toISOString();$('connection-text').textContent=`已连接 · ${time(state.lastRefresh)} 更新`;$('source-note').textContent=`已记录状态 · ${time(state.lastRefresh)}`;
+  }catch(error){if(generation===state.generation && state.connected){state.error=`读取失败：${error.message}${state.snapshot?'；当前显示上次成功读取的记录。':''}`;$('connection-text').textContent='更新失败 · 可点击刷新重试';}}
+  finally{state.loading=false;$('refresh').disabled=!state.connected;$('app').setAttribute('aria-busy','false');renderOptions();renderViews();showNotice();if(generation!==state.generation)void refresh();else if(!state.error)void requestPortraits();}
+}
+bridge.onhostcontextchanged=applyContext;
+bridge.onclose=()=>{state.connected=false;state.generation++;portraitLoader.invalidate();stopReplay();state.error='宿主连接已关闭，请重新打开 Teammode 侧栏。';$('refresh').disabled=true;$('connection').classList.remove('connected');$('connection-text').textContent='宿主连接已关闭';showNotice();showPortraitNotice();};
+bridge.ontoolresult=()=>{if(state.connected)void refresh();};
+bridge.onteardown=async()=>{clearInterval(pollTimer);stopReplay();return {};};
+async function connect(){try{if(window.parent===window)throw new Error('此视图需要 Codex 原生 MCP App 宿主');await bridge.connect(undefined,{timeout:12000});state.connected=true;applyContext(bridge.getHostContext());$('connection').classList.add('connected');void requestDisplay().then(result=>{$('display-note').textContent=result.note||'';$('display-note').hidden=!result.note;});await refresh();}catch(error){state.error=`无法连接宿主：${error.message}。请从 Codex 原生侧栏重新打开。`;$('connection-text').textContent='宿主桥不可用';$('app').setAttribute('aria-busy','false');renderOptions();renderViews();showNotice();}}
+$('refresh').onclick=()=>{void refresh();if(state.portraitError)void requestPortraits(true);};$('retry-portraits').onclick=()=>void requestPortraits(true);$('team-select').onchange=()=>{state.selectedKey=$('team-select').value;state.generation++;portraitLoader.invalidate();state.expandedStreams.clear();state.progressExpanded=false;state.enteringEvents.clear();state.enteringMembers.clear();state.memberActivityIds.clear();state.portraitError='';showPortraitNotice();state.snapshot=null;state.member='';state.limit=100;state.live=true;stopReplay();renderViews();void refresh();};$('search').oninput=()=>{state.query=$('search').value;state.limit=100;renderViews();};$('member-filter').onchange=()=>{state.member=$('member-filter').value;state.limit=100;renderViews();};
+for(const tab of document.querySelectorAll('[data-tab]')){tab.onclick=()=>setTab(tab.dataset.tab);tab.onkeydown=event=>{if(['ArrowRight','ArrowLeft','Home','End'].includes(event.key)){event.preventDefault();const tabs=['overview','board','members','graph'];const index=event.key==='Home'?0:event.key==='End'?3:(tabs.indexOf(state.tab)+(event.key==='ArrowRight'?1:3))%4;setTab(tabs[index]);$(`tab-${tabs[index]}`).focus();}};}
+$('timeline').oninput=()=>{stopReplay();state.live=false;state.cursor=Number($('timeline').value);renderGraph();};$('live').onclick=()=>{stopReplay();state.live=true;renderGraph();};$('play').onclick=()=>{if(state.playTimer){stopReplay();return;}const total=state.snapshot?.events.length||0;if(!total)return;state.cursor=state.live||state.cursor>=total?0:state.cursor;state.live=false;$('play').textContent='Ⅱ';$('play').setAttribute('aria-label','暂停回放');renderGraph();state.playTimer=setInterval(()=>{state.cursor++;renderGraph();if(state.cursor>=(state.snapshot?.events.length||0))stopReplay();},900);};
+$('close-dialog').onclick=closeDialog;$('dialog-backdrop').onclick=e=>{if(e.target===$('dialog-backdrop'))closeDialog();};document.addEventListener('keydown',event=>{if($('dialog-backdrop').hidden)return;if(event.key==='Escape')closeDialog();if(event.key==='Tab'){const focusables=[...$('dialog-backdrop').querySelectorAll('button:not(:disabled),a[href],textarea,input,select,[tabindex="0"]')];const first=focusables[0],last=focusables.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});
+$('artwork-credit').onclick=()=>{
+  const body=node('div'),fields=node('dl','detail-fields');
+  for(const [label,value] of [
+    ['作品','Disco Elysium · 24 张技能原画'],
+    ['作者','Aleksander Rostov（来源相册署名）'],
+    ['图像','保留 720 × 1000 原始 PNG；界面按比例缩放显示。'],
+    ['归属','原画版权归原权利人，不适用本项目原创代码的 MIT 许可。提供来源与署名不代表另行取得商用或再分发授权。'],
+    ['来源','用户指定的 Imgur 第三方相册；逐张来源和原图校验信息保存在随包素材清单中。'],
+  ])fields.append(node('dt','',label),node('dd','',value));
+  const url='https://imgur.com/a/disco-elysium-skills-art-aleksander-rostov-Lc9Lzew';
+  const link=node('a','text-button','查看来源相册 ↗');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  const status=node('p','detail-meta');status.setAttribute('role','status');let opening=false;
+  link.onclick=async event=>{
+    event.preventDefault();if(opening)return;opening=true;link.setAttribute('aria-busy','true');status.textContent='正在请求宿主打开来源相册…';
+    try{if(!state.connected)throw new Error('宿主未连接');const result=await bridge.openLink({url},{timeout:10000});if(result.isError)throw new Error('宿主未接受打开链接的请求');status.textContent='已请求宿主打开来源相册。';}
+    catch(error){status.textContent=`无法打开来源相册：${error.message}。可复制下方网址在浏览器打开。`;}
+    finally{opening=false;link.removeAttribute('aria-busy');}
+  };
+  body.append(fields,link,node('p','detail-meta',url),status);openDialog('原画版权',body);
+};
+const pollTimer=setInterval(()=>{if($('auto-refresh').checked&&!document.hidden)void refresh();},5000);
+setTab('overview',false);void connect();

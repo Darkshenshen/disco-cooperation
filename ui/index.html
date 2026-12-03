@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN" data-de-variant="nocturne" data-de-density="compact">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teammode · 协作视图</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="app" aria-busy="true">
+    <div class="swarm-toolbar"><header class="header">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">T</span><div><h1>Teammode</h1><p>团队协作 · 对话与工作记录</p></div></div>
+      <button id="refresh" class="icon-button" title="刷新团队记录" aria-label="刷新团队记录" disabled>↻</button>
+    </header>
+    <div class="team-picker"><label class="sr-only" for="team-select">选择团队</label><select id="team-select" disabled><option>正在连接宿主…</option></select><span id="team-status" class="badge">连接中</span></div></div>
+    <div id="connection" class="connection" role="status"><span class="connection-dot"></span><span id="connection-text">正在建立 MCP App 连接</span><label class="auto-toggle"><input id="auto-refresh" type="checkbox" checked>自动刷新</label></div>
+    <p id="display-note" role="status" hidden></p>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <nav class="tabs" role="tablist" aria-label="协作视图">
+      <button id="tab-overview" role="tab" aria-selected="true" aria-controls="panel-overview" data-tab="overview">概览</button>
+      <button id="tab-board" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-board" data-tab="board">看板 <span id="board-count">0</span></button>
+      <button id="tab-members" role="tab" aria-selected="false" aria-controls="panel-members" tabindex="-1" data-tab="members">成员 <span id="members-count">0</span></button>
+      <button id="tab-graph" role="tab" aria-selected="false" aria-controls="panel-graph" tabindex="-1" data-tab="graph">关系图</button>
+    </nav>
+    <div id="filters" class="filters" hidden><div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索消息、职责、成员…" aria-label="搜索记录"></div><label class="sr-only" for="member-filter">筛选成员</label><select id="member-filter"><option value="">全部成员</option></select></div>
+    <div id="portrait-notice" class="portrait-notice" role="status" hidden><span id="portrait-error"></span><button id="retry-portraits" class="text-button">重试头像</button></div>
+    <main>
+      <section id="panel-overview" class="panel" role="tabpanel" aria-labelledby="tab-overview"><div id="overview"></div></section>
+      <section id="panel-board" class="panel" role="tabpanel" aria-labelledby="tab-board" hidden><div id="board"></div></section>
+      <section id="panel-members" class="panel" role="tabpanel" aria-labelledby="tab-members" hidden><div id="members"></div></section>
+      <section id="panel-graph" class="panel" role="tabpanel" aria-labelledby="tab-graph" hidden>
+        <div class="replay-head"><div><h2>通信关系</h2><p>仅显示已记录的定向消息</p></div><button id="live" class="pill active">最新记录</button></div>
+        <div class="replay"><button id="play" class="icon-button" aria-label="播放时间线" title="播放时间线">▶</button><input id="timeline" type="range" min="0" max="0" value="0" aria-label="回放到第几条记录"><span id="replay-position">0 / 0</span></div>
+        <div id="replay-time" class="replay-time">暂无记录</div><div id="graph"></div><div id="edge-details"></div>
+      </section>
+    </main>
+    <footer><span id="source-note" title="来自已登记工作目录的团队状态与事件镜像，不代表宿主的实时调度状态。">已记录状态</span><button id="artwork-credit" class="text-button">原画版权</button></footer>
+    <div id="dialog-backdrop" class="dialog-backdrop" hidden><section class="detail-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="dialog-head"><h2 id="dialog-title">详情</h2><button id="close-dialog" class="icon-button" aria-label="关闭详情">×</button></div><div id="dialog-body"></div></section></div>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
