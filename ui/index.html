@@ -9,10 +9,10 @@
 <body>
   <div id="app" aria-busy="true">
     <div class="swarm-toolbar"><header class="header">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">T</span><div><h1>Teammode</h1><p>团队协作 · 对话与工作记录</p></div></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">T</span><div><h1>Teammode</h1></div></div>
       <button id="refresh" class="icon-button" title="刷新团队记录" aria-label="刷新团队记录" disabled>↻</button>
     </header>
-    <div class="team-picker"><label class="sr-only" for="team-select">选择团队</label><select id="team-select" disabled><option>正在连接宿主…</option></select><span id="team-status" class="badge">连接中</span></div></div>
+    <div class="team-picker"><span id="conversation-title">当前对话 · 尚未绑定团队</span><span id="team-status" class="badge">连接中</span></div></div>
     <div id="connection" class="connection" role="status"><span class="connection-dot"></span><span id="connection-text">正在建立 MCP App 连接</span><label class="auto-toggle"><input id="auto-refresh" type="checkbox" checked>自动刷新</label></div>
     <p id="display-note" role="status" hidden></p>
     <div id="notice" class="notice" role="alert" hidden></div>
@@ -29,9 +29,9 @@
       <section id="panel-board" class="panel" role="tabpanel" aria-labelledby="tab-board" hidden><div id="board"></div></section>
       <section id="panel-members" class="panel" role="tabpanel" aria-labelledby="tab-members" hidden><div id="members"></div></section>
       <section id="panel-graph" class="panel" role="tabpanel" aria-labelledby="tab-graph" hidden>
-        <div class="replay-head"><div><h2>通信关系</h2><p>仅显示已记录的定向消息</p></div><button id="live" class="pill active">最新记录</button></div>
+        <div class="replay-head"><div><h2>通信关系</h2><p id="graph-description">定向消息 · 按记录回放</p></div><button id="live" class="pill active">最新记录</button></div>
         <div class="replay"><button id="play" class="icon-button" aria-label="播放时间线" title="播放时间线">▶</button><input id="timeline" type="range" min="0" max="0" value="0" aria-label="回放到第几条记录"><span id="replay-position">0 / 0</span></div>
-        <div id="replay-time" class="replay-time">暂无记录</div><div id="graph"></div><div id="edge-details"></div>
+        <div id="replay-time" class="replay-time">暂无记录</div><div id="graph" aria-describedby="graph-description"></div><div id="edge-details"></div>
       </section>
     </main>
     <footer><span id="source-note" title="来自已登记工作目录的团队状态与事件镜像，不代表宿主的实时调度状态。">已记录状态</span><button id="artwork-credit" class="text-button">原画版权</button></footer>
