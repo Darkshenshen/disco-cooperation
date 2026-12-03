@@ -42,9 +42,9 @@ node scripts/event.mjs register --workspace 'C:/absolute/workspace'
 
 详细事件镜像方法见 `event-integration.md`。默认注册表位于当前 Codex 配置目录的 `teammode-ui/workspaces.json`，或未设置 `CODEX_HOME` 时的 `~/.codex/teammode-ui/workspaces.json`。服务可通过 `--registry PATH` 或 `TEAMMODE_UI_REGISTRY` 显式指定注册表。
 
-启用 Teammode 时，主 agent 在创建团队并登记工作目录之后，应调用一次 `teammode_open({})`，请求宿主打开原生协作面板。1.0.1 在 UI 资源上声明官方 `availableDisplayModes: ["fullscreen"]` 和 `preferredDisplayMode: "fullscreen"`，让模型调用也请求独立内容面板展示。此调用应使用当前会话的真实 MCP 工具；命令行协议测试不会打开桌面面板。
+启用 Teammode 时，主 agent 在创建团队并登记工作目录之后，应调用一次 `teammode_open({conversationId, workspace, teamId})`，请求宿主打开原生协作面板。1.0.1 在 UI 资源上声明官方 `availableDisplayModes: ["fullscreen"]` 和 `preferredDisplayMode: "fullscreen"`，让模型调用也请求独立内容面板展示。此调用应使用当前会话的真实 MCP 工具；命令行协议测试不会打开桌面面板。
 
-安装后刷新插件；若当前会话没有 `teammode_open` 工具或入口，重启 Codex 并开始新会话。仍可在会话内容侧栏的可用标签中手动打开 **Teammode**。`thread` 入口继续保留；最终是否展开、具体显示位置由宿主决定。协议元数据通过测试不等于本机自动展开已实测，应记录实际加载结果后再报告桌面展示通过。
+安装后刷新插件；若当前会话没有 `teammode_open` 工具或入口，重启 Codex 并回到当前会话。仍可在会话内容侧栏的可用标签中手动打开 **Teammode**。`thread` 入口继续保留；最终是否展开、具体显示位置由宿主决定。协议元数据通过测试不等于本机自动展开已实测，应记录实际加载结果后再报告桌面展示通过。
 
 ## 更新与移除
 
@@ -65,3 +65,7 @@ codex plugin marketplace remove teammode-local
 - [插件打包和本地市场](https://developers.openai.com/plugins/build/plugins)
 
 依赖精确锁定于 `package-lock.json`。使用 SDK 1.32.2 与 MCP Apps 1.7.5，是因为该 Apps 版本的官方 peer dependency 支持 SDK 1.x。入口通过正式 `_meta["openai/ui"].entrypoints` 声明，不依赖未公开的桌面内部接口。
+
+## 会话隔离（1.3.0）
+
+每次创建或恢复团队都先通过 event.mjs bind --input ABS_JSON 持久绑定。JSON 包含 conversationId（主会话 CODEX_THREAD_ID）、已登记的绝对 workspace 和 teamId。同一会话重新生成团队时沿用 conversationId；新会话使用自己的标识。缺少范围时不显示历史。归档已绑定团队时保留记录。
