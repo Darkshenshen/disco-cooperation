@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import { createStore, DEFAULT_REGISTRY_PATH } from '../src/store.mjs';
 
-const usage = 'Usage: node event.mjs register|list|snapshot|record --workspace ABS --team SESSION_ID [--registry ABS] [--type message|progress|status|assignment|blocker|verification --from MEMBER_ID --to ID,ID --text TEXT | --input ABS_JSON]';
+const usage = 'Usage: node event.mjs register|list|snapshot|record|bind --workspace ABS --team SESSION_ID [--registry ABS] [--type message|progress|status|assignment|blocker|verification --from MEMBER_ID --to ID,ID --text TEXT | --input ABS_JSON]. bind requires --input with workspace, teamId, conversationId.';
 try {
   const [command,...args]=process.argv.slice(2);
   const flags={};
@@ -17,6 +17,10 @@ try {
   if(command==='register') result=await store.registerWorkspace(flags.workspace);
   else if(command==='list') result=await store.listTeams();
   else if(command==='snapshot') result=await store.getSnapshot({workspace:flags.workspace,teamId:flags.team});
+  else if(command==='bind') {
+    if(!flags.input)throw new Error('bind requires --input ABS_JSON containing workspace, teamId, conversationId');
+    result=await store.bindConversation(JSON.parse(await fs.readFile(flags.input,'utf8')));
+  }
   else if(command==='record') {
     const input=flags.input?JSON.parse(await fs.readFile(flags.input,'utf8')):{workspace:flags.workspace,teamId:flags.team,type:flags.type,from:flags.from,to:flags.to?flags.to.split(','):[],text:flags.text,...(flags['member-id']?{memberId:flags['member-id']}:{}),...(flags.status?{status:flags.status}:{})};
     result=await store.recordEvent(input);
