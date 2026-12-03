@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.tmp/
+.omo/
+work/
+.env
+.env.*
+*.log
+*.zip
+.DS_Store
+Thumbs.db

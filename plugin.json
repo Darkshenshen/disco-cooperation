@@ -1,0 +1,32 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "teammode-ui",
+  "version": "1.2.0",
+  "description": "A native conversation panel for locally registered Teammode teams.",
+  "author": {
+    "name": "Teammode Local"
+  },
+  "keywords": [
+    "teammode",
+    "collaboration",
+    "local"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Teammode",
+        "shortDescription": "团队协作看板、成员与通信图",
+        "longDescription": "在原生会话侧栏查看已登记团队的状态和消息；通过宿主消息桥向主会话提出协调请求。",
+        "developerName": "Teammode Local",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Interactive"
+        ],
+        "brandColor": "#21A68D",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
+}
