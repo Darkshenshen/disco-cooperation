@@ -121,7 +121,65 @@ export function createStore({registryPath=DEFAULT_REGISTRY_PATH}={}) {
     const file=await bounded(root,path.join(dir,'team.json'));
     return {root,dir,team:validateTeam(await json(file),teamId)};
   }
+  async function conversationFile(workspace,conversationId,{create=false}={}) {
+    if(!validId(conversationId))fail('INVALID_CONVERSATION','An explicit conversation ID is required');
+    const root=await rootFor(workspace),dir=path.join(root,'.omo','ui-conversations');
+    await bounded(root,path.join(root,'.omo'),{directory:true});
+    if(create && !await bounded(root,dir,{directory:true,optional:true})) {
+      try{await fs.mkdir(dir);}catch(error){if(error.code!=='EEXIST')throw error;}
+    }
+    await bounded(root,dir,{directory:true});
+    return {root,dir,file:path.join(dir,`${conversationId}.json`)};
+  }
+  async function conversationIndex(workspace,conversationId) {
+    const {root,file}=await conversationFile(workspace,conversationId);
+    await bounded(root,file);
+    const value=await json(file);
+    if(value?.schemaVersion!==1 || value.conversationId!==conversationId || !Array.isArray(value.teamIds) || !value.teamIds.every(validId) || new Set(value.teamIds).size!==value.teamIds.length)fail('CORRUPT','Invalid conversation history index');
+    for(const teamId of value.teamIds) {
+      const {dir}=await load(workspace,teamId),ownerFile=await bounded(root,path.join(dir,'ui-conversation.json'));
+      if((await json(ownerFile)).conversationId!==conversationId)fail('CONVERSATION_MISMATCH','Team belongs to another conversation');
+    }
+    return value;
+  }
   return {
+    async bindConversation({workspace,teamId,conversationId}) {
+      const loaded=await load(workspace,teamId);
+      const {root,dir,file}=await conversationFile(workspace,conversationId,{create:true});
+      return lock(path.join(dir,`${conversationId}.lock`),async()=>{
+        let index={schemaVersion:1,conversationId,teamIds:[]};
+        if(await bounded(root,file,{optional:true}))index=await conversationIndex(workspace,conversationId);
+        await lock(path.join(loaded.dir,'.conversation.lock'),async()=>{
+          const ownerFile=path.join(loaded.dir,'ui-conversation.json');
+          if(await bounded(root,ownerFile,{optional:true})) {
+            if((await json(ownerFile)).conversationId!==conversationId)fail('CONVERSATION_MISMATCH','Team belongs to another conversation; create a new team for this chat');
+          }else await atomic(ownerFile,{schemaVersion:1,conversationId});
+        },()=>bounded(root,loaded.dir,{directory:true}));
+        if(!index.teamIds.includes(teamId)){index.teamIds.push(teamId);await atomic(file,index);}
+        return index;
+      },()=>bounded(root,dir,{directory:true}));
+    },
+    async listConversation({workspace,teamId,conversationId}) {
+      const index=await conversationIndex(workspace,conversationId);
+      if(!index.teamIds.includes(teamId))fail('CONVERSATION_MISMATCH','Team is not bound to this conversation');
+      // Only the current title is exposed; history is read through the conversation snapshot.
+      return this.listTeam({workspace,teamId});
+    },
+    async getConversationSnapshot({workspace,teamId,conversationId}) {
+      const index=await conversationIndex(workspace,conversationId);
+      if(!index.teamIds.includes(teamId))fail('CONVERSATION_MISMATCH','Team is not bound to this conversation');
+      const snapshots=await Promise.all(index.teamIds.map(id=>this.getSnapshot({workspace,teamId:id})));
+      const current=snapshots.find(snapshot=>snapshot.team.id===teamId),events=[],members=[],warnings=[];
+      for(const snapshot of snapshots) {
+        const sourceTeamId=snapshot.team.id,isCurrent=sourceTeamId===teamId;
+        const participant=id=>!id || id==='leader' || isCurrent?id:`${sourceTeamId}:${id}`;
+        for(const member of snapshot.members)members.push({...member,id:participant(member.id),...(isCurrent?{}:{name:`${member.name} · ${snapshot.team.name}`,status:'archived'})});
+        for(const event of snapshot.events)events.push({...event,id:`${sourceTeamId}/${event.id}`,sourceTeamId,from:participant(event.from),to:event.to.map(participant),...(event.memberId?{memberId:participant(event.memberId)}:{})});
+        warnings.push(...snapshot.warnings);
+      }
+      events.sort((a,b)=>a.at.localeCompare(b.at)||a.seq-b.seq);
+      return {...current,conversationId,members,events,warnings};
+    },
     async registerWorkspace(workspace) {
       if(typeof workspace!=='string' || !path.isAbsolute(workspace)) fail('INVALID_PATH','Registration requires an explicit absolute workspace path');
       const root=await fs.realpath(workspace);
@@ -133,6 +191,11 @@ export function createStore({registryPath=DEFAULT_REGISTRY_PATH}={}) {
         return {workspace:root,registryPath};
       });
     },
+    async listTeam({workspace,teamId}) {
+      const {root,team}=await load(workspace,teamId);
+      return {teams:[{workspace:root,teamId,name:team.teamName,status:team.status??'unknown',updatedAt:team.updatedAt??null,memberCount:team.members.length}],warnings:[]};
+    },
+    // Local administration only. Panel tools must use listTeam with a verified scope.
     async listTeams() {
       const teams=[],warnings=[];
       for(const workspace of (await registry()).workspaces) {

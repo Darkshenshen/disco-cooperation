@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
@@ -12,9 +13,18 @@ export const UI_URI = 'ui://teammode/sidebar.html';
 
 export async function createServer({ registryPath } = {}) {
   const store = createStore({ registryPath });
+  // Capabilities are per opening, never a process-wide active-team pointer.
+  const scopes = new Map();
+  const contextSchema = {workspace:z.string().min(1).max(4096),teamId:z.string().min(1).max(128),conversationId:z.string().min(1).max(128)};
+  const scopeSchema = z.object({...contextSchema,token:z.string().min(1).max(128)}).strict();
+  function resolveScope({scope}) {
+    const issued=scopes.get(scope.token);
+    if(!issued || issued.workspace!==scope.workspace || issued.teamId!==scope.teamId || issued.conversationId!==scope.conversationId) throw new Error('Panel scope is missing or expired. Reopen Teammode for the current conversation, workspace and team.');
+    return issued;
+  }
   const icon = await readFile(new URL('../assets/icon.svg', import.meta.url), 'utf8');
   const server = new McpServer({
-    name: 'teammode-ui', version: '1.2.0', title: 'Teammode',
+    name: 'teammode-ui', version: '1.3.0', title: 'Teammode',
     icons: [{ src: `data:image/svg+xml;base64,${Buffer.from(icon).toString('base64')}`, mimeType: 'image/svg+xml', sizes: ['any'] }],
   });
   const resourceMeta = {
@@ -40,22 +50,28 @@ export async function createServer({ registryPath } = {}) {
     }
   };
   registerAppTool(server, 'teammode_open', {
-    title: 'Teammode', description: 'Open the local Teammode collaboration panel in this conversation. After starting a team and registering its workspace, the coordinator should call this tool once with {} to request the native panel; the host controls final display.',
-    inputSchema: {}, annotations,
+    title: 'Teammode', description: 'Open this conversation’s team panel. Supply the leader chat’s CODEX_THREAD_ID as conversationId, current team’s registered absolute workspace and session directory teamId. Team history stays owned by that conversation across regenerated teams. Missing scope returns no history; the host controls final display.',
+    inputSchema: contextSchema, annotations: {...annotations,readOnlyHint:false},
     _meta: {
       ui: { resourceUri: UI_URI, visibility: ['model', 'app'] },
       'openai/ui': { entrypoints: [{ type: 'thread' }] },
     },
-  }, call(() => store.listTeams()));
+  }, call(async args => {
+    await store.bindConversation(args);
+    const listing=await store.listConversation(args);
+    const scope={workspace:listing.teams[0].workspace,teamId:args.teamId,conversationId:args.conversationId,token:randomUUID()};
+    scopes.set(scope.token,scope);
+    return {scope,...listing};
+  }));
   server.registerTool('teammode_list', {
-    title: 'List registered teams', description: 'Read teams from explicitly registered local workspaces.',
-    inputSchema: {}, annotations, _meta: { ui: { visibility: ['app'] } },
-  }, call(() => store.listTeams()));
+    title: 'List panel team', description: 'Read only the team bound to this panel by teammode_open.',
+    inputSchema: {scope:scopeSchema}, annotations, _meta: { ui: { visibility: ['app'] } },
+  }, call(args => store.listConversation(resolveScope(args))));
   server.registerTool('teammode_snapshot', {
     title: 'Read team snapshot', description: 'Read recorded team state and durable events; this is not live scheduler state.',
-    inputSchema: { workspace: z.string().min(1).max(4096), teamId: z.string().min(1).max(256) },
+    inputSchema: {scope:scopeSchema},
     annotations, _meta: { ui: { visibility: ['app'] } },
-  }, call(args => store.getSnapshot(args)));
+  }, call(args => store.getConversationSnapshot(resolveScope(args))));
   server.registerTool('teammode_portraits', {
     title: 'Load skill portraits', description: 'Read up to four original packaged skill portraits; app-only and offline.',
     inputSchema: { ids: z.array(z.enum(portraitIds)).min(1).max(4) },
