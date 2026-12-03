@@ -55,12 +55,16 @@ for (const packaged of [false, true]) test(`${packaged ? 'isolated packaged' : '
   assert.deepEqual(open._meta['openai/ui'].entrypoints, [{ type: 'thread' }]);
   assert.deepEqual(open._meta.ui.visibility, ['model', 'app']);
   for (const tool of tools) {
-    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.readOnlyHint, tool.name!=='teammode_open');
     if (tool.name !== 'teammode_open') assert.deepEqual(tool._meta.ui.visibility, ['app']);
   }
-  const initial = await client.callTool({ name: 'teammode_open', arguments: {} });
+  assert.deepEqual(open.inputSchema.required.sort(), ['conversationId','teamId','workspace']);
+  const unscoped = await client.callTool({name:'teammode_open',arguments:{}});
+  assert.equal(unscoped.isError,true);
+  const initial = await client.callTool({ name: 'teammode_open', arguments: {workspace,teamId,conversationId:'protocol-chat'} });
   assert.equal(initial.isError, undefined);
   assert.equal(initial.structuredContent.teams[0].name, 'Protocol Team');
+  const scope=initial.structuredContent.scope;
   const resources = await client.listResources();
   assert.equal(resources.resources[0].uri, open._meta.ui.resourceUri);
   const resource = await client.readResource({ uri: open._meta.ui.resourceUri });
@@ -79,15 +83,15 @@ for (const packaged of [false, true]) test(`${packaged ? 'isolated packaged' : '
   assert.ok(portraits.content[0].text.length<200,'do not duplicate base64 in text content');
   const invalidPortrait=await client.callTool({name:'teammode_portraits',arguments:{ids:['../icon.svg']}});
   assert.equal(invalidPortrait.isError,true);
-  const snapshot = await client.callTool({ name: 'teammode_snapshot', arguments: { workspace, teamId } });
+  const snapshot = await client.callTool({ name: 'teammode_snapshot', arguments: { scope } });
   assert.equal(snapshot.isError, undefined);
   assert.equal(snapshot.structuredContent.members[0].id, 'A');
   await rm(path.join(teamDir, 'team.json'));
-  const missing = await client.callTool({ name: 'teammode_snapshot', arguments: { workspace, teamId } });
+  const missing = await client.callTool({ name: 'teammode_snapshot', arguments: { scope } });
   assert.equal(missing.isError, true);
   assert.ok(missing.content[0].text.length > 5);
   assert.equal(missing.structuredContent?.members, undefined, 'missing data must not become an empty snapshot');
-  const outside = await client.callTool({ name: 'teammode_snapshot', arguments: { workspace: fixture, teamId } });
+  const outside = await client.callTool({ name: 'teammode_snapshot', arguments: { scope:{...scope,workspace:fixture} } });
   assert.equal(outside.isError, true);
 });
 

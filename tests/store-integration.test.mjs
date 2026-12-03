@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { DEFAULT_REGISTRY_PATH } from '../src/store.mjs';
 const exec=promisify(execFile);
 const script=fileURLToPath(new URL('../scripts/integrate-skill.mjs',import.meta.url));
-const base=fileURLToPath(new URL('../.tmp/tests/',import.meta.url));
+const base=fileURLToPath(new URL('../../../work/teammode-ui-run/',import.meta.url));
 test('integration is idempotent, bootstrap includes mirror instructions, rollback preserves edits',async t=>{
   await fs.mkdir(base,{recursive:true}); const dir=await fs.mkdtemp(path.join(base,'skill-'));
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
@@ -23,7 +23,10 @@ test('integration is idempotent, bootstrap includes mirror instructions, rollbac
   assert.equal(await fs.readFile(guide,'utf8'),first);
   const imported=await import(pathToFileURL(guide));
   const prompt=imported.buildMemberPrompt({sessionId:'team-test',paths:{dir:path.join(dir,'.omo/teams/team-test')}},'A');
-  assert.match(prompt,/successful native/i); assert.match(prompt,/"from": "A"/); assert.match(prompt,/"teamId": "team-test"/); assert.match(prompt,/Do not spawn/);
+  assert.match(prompt,/原生消息成功送达/); assert.match(prompt,/"from": "A"/); assert.match(prompt,/"teamId": "team-test"/); assert.match(prompt,/不创建下级成员/);
+  assert.match(prompt,/默认使用中文/);assert.doesNotMatch(prompt,/Communicate.*English/);
+  assert.match(imported.buildGuide({teamName:'中文团队',members:[],paths:{}}),/成员手册/);
+  assert.match(await fs.readFile(skill,'utf8'),/中文协作默认规则/);
   await fs.appendFile(skill,'\nUser edit\n');
   await assert.rejects(exec(process.execPath,[script,'restore','--skill-root',dir]),/changed after integration/i);
   const patched=await fs.readFile(skill,'utf8'); await fs.writeFile(skill,patched.replace('\nUser edit\n',''));
@@ -90,6 +93,12 @@ test('upgrades an existing mirror-only integration to coordinator auto-open and 
   await exec(process.execPath,[script,'apply','--skill-root',dir]);
   const upgraded=await fs.readFile(path.join(dir,'SKILL.md'),'utf8');
   assert.match(upgraded,/teammode_open/);
+  assert.match(upgraded,/conversationId/);
+  assert.match(upgraded,/CODEX_THREAD_ID/);
+  assert.match(upgraded,/never.*child.agent/i);
+  assert.doesNotMatch(upgraded,/current teammode_open input is \{\}/);
+  assert.match(upgraded,/regenerated team.*even if.*already open/i);
+  assert.match(upgraded,/archive.*retain.*never.*delete/i);
   assert.match(upgraded,/successfully initialized or resumed.*workspace registration has succeeded/s);
   assert.match(upgraded,/live tool list.*actual.*schema/s);
   assert.match(upgraded,/without asking the user.*separate.*open/s);

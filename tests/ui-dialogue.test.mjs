@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eventPresentation, createPortraitLoader } from '../ui/dialogue.js';
+import * as dialogue from '../ui/dialogue.js';
+
+test('lifecycle hints summarize known state changes without changing original history',()=>{
+  assert.equal(typeof dialogue.lifecycleSummary,'function');
+  const event={type:'lifecycle',text:'add-member: member A (area): English original role'};
+  const original=JSON.stringify(event);
+  assert.equal(dialogue.lifecycleSummary(event),'成员 A 加入团队');
+  assert.equal(JSON.stringify(event),original);
+  assert.equal(dialogue.lifecycleSummary({type:'lifecycle',text:'created: team 中文验收团队'}),'团队已创建 · 中文验收团队');
+  assert.equal(dialogue.lifecycleSummary({type:'lifecycle',text:'custom: 原始内容\n第二行'}),'custom: 原始内容 第二行');
+  assert.equal(eventPresentation(event).layout,'hint');
+  assert.equal(eventPresentation({type:'blocker',from:'A',text:'依赖尚未就绪'}).layout,'blocker');
+  assert.equal(eventPresentation({type:'progress',from:'A'}).layout,'compact');
+  assert.equal(eventPresentation({type:'message',from:'A'}).layout,'dialogue');
+});
 
 test('only actual message records become dialogue; other events keep their factual category',()=>{
   assert.equal(eventPresentation({type:'message',from:'A'}).kind,'dialogue');

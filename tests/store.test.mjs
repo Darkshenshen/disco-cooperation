@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createStore } from '../src/store.mjs';
 
-const base = fileURLToPath(new URL('../.tmp/tests/', import.meta.url));
+const base = fileURLToPath(new URL('../../../work/teammode-ui-run/', import.meta.url));
 async function fixture(t) {
   await fs.mkdir(base, { recursive: true });
   const dir = await fs.mkdtemp(path.join(base, 'store-'));
