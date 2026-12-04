@@ -67,3 +67,12 @@ test('missing member fails closed and empty history has an explicit empty state'
   const empty=createMemberHistoryView({snapshot:{...snapshot,events:[]},memberId:'A',document});
   assert.match(empty.textContent,/暂无已记录的往来与进度/);
 });
+
+test('archived member and event status are explicitly record state, without rewriting original text',async()=>{
+  const {createMemberHistoryView}=await api();const original='原始说明：已归档';
+  const data={...snapshot,members:[{id:'A',status:'archived'}],events:[event('archive','status',{status:'archived',text:original})]};
+  const view=createMemberHistoryView({snapshot:data,memberId:'A',document});
+  assert.equal(all(view).find(el=>el.className==='member-history-status').textContent,'状态：记录已归档');
+  assert.equal(all(view).find(el=>el.className==='member-history-text').textContent,original);
+  assert.ok(all(view).some(el=>el.tagName==='dd'&&el.textContent==='记录已归档'));
+});

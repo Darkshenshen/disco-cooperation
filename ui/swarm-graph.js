@@ -2,7 +2,7 @@ import { graphEdges, orderedEvents } from './graph.js';
 import { effectiveMemberStatus } from './overview.js';
 
 const CARD_WIDTH=220,CARD_HEIGHT=108,COLUMN_GAP=300,ROW_GAP=164,SVG='http://www.w3.org/2000/svg';
-const labels={active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲',unknown:'未记录'};
+const labels={active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'记录已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲',unknown:'未记录'};
 const kinds={message:'消息',progress:'进展',status:'状态',verification:'验证',blocker:'阻塞',assignment:'分派',lifecycle:'团队事件'};
 function coordinates(count,columns){
   return Array.from({length:count},(_,index)=>({x:(index%columns)*COLUMN_GAP,y:Math.floor(index/columns)*ROW_GAP+(index%columns)*22}));

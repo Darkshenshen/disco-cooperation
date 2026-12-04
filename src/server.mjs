@@ -8,11 +8,13 @@ import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@model
 import { z } from 'zod';
 import { createStore } from './store.mjs';
 import { portraitIds, readPortraits } from './portraits.mjs';
+import { createMemberChatResolver } from './member-chat.mjs';
 
 export const UI_URI = 'ui://teammode/sidebar.html';
 
-export async function createServer({ registryPath } = {}) {
+export async function createServer({ registryPath, readMemberChatMetadata } = {}) {
   const store = createStore({ registryPath });
+  const memberChat=createMemberChatResolver({readMetadata:readMemberChatMetadata});
   // Capabilities are per opening, never a process-wide active-team pointer.
   const scopes = new Map();
   const contextSchema = {workspace:z.string().min(1).max(4096),teamId:z.string().min(1).max(128),conversationId:z.string().min(1).max(128)};
@@ -24,7 +26,7 @@ export async function createServer({ registryPath } = {}) {
   }
   const icon = await readFile(new URL('../assets/icon.svg', import.meta.url), 'utf8');
   const server = new McpServer({
-    name: 'teammode-ui', version: '1.3.2', title: 'Teammode',
+    name: 'teammode-ui', version: '1.3.4', title: 'Teammode',
     icons: [{ src: `data:image/svg+xml;base64,${Buffer.from(icon).toString('base64')}`, mimeType: 'image/svg+xml', sizes: ['any'] }],
   });
   const resourceMeta = {
@@ -72,6 +74,14 @@ export async function createServer({ registryPath } = {}) {
     inputSchema: {scope:scopeSchema},
     annotations, _meta: { ui: { visibility: ['app'] } },
   }, call(args => store.getConversationSnapshot(resolveScope(args))));
+  server.registerTool('teammode_member_chat', {
+    title: 'Open member chat', description: 'Resolve one roster member to a verified native child chat using metadata only. Call on explicit click, never during snapshot polling. Does not read conversation turns.',
+    inputSchema: z.object({scope:scopeSchema,memberId:z.string().min(1).max(1024)}).strict(),
+    annotations, _meta: {ui:{visibility:['app']}},
+  }, call(async args=>{
+    const scope=resolveScope(args),snapshot=await store.getConversationSnapshot(scope);
+    return memberChat({scope,snapshot,memberId:args.memberId});
+  }));
   server.registerTool('teammode_portraits', {
     title: 'Load skill portraits', description: 'Read up to four original packaged skill portraits; app-only and offline.',
     inputSchema: { ids: z.array(z.enum(portraitIds)).min(1).max(4) },

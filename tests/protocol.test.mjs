@@ -50,7 +50,7 @@ for (const packaged of [false, true]) test(`${packaged ? 'isolated packaged' : '
   await client.connect(transport);
   assert.equal(client.getServerVersion().name, 'teammode-ui');
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(tool => tool.name).sort(), ['teammode_list', 'teammode_open', 'teammode_portraits', 'teammode_snapshot']);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ['teammode_list', 'teammode_member_chat', 'teammode_open', 'teammode_portraits', 'teammode_snapshot']);
   const open = tools.find(tool => tool.name === 'teammode_open');
   assert.deepEqual(open._meta['openai/ui'].entrypoints, [{ type: 'thread' }]);
   assert.deepEqual(open._meta.ui.visibility, ['model', 'app']);

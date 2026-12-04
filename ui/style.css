@@ -500,3 +500,10 @@ input[type="search"]{padding:6px 0}
 }
 @media(pointer:coarse){.dialogue-list .message-toggle{min-height:44px}}
 @media print{.dialogue-list{background:none}.message-toggle{display:none}}
+.member-chat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;margin:0 0 8px}
+.member-records{font-size:11px;text-decoration:underline;text-underline-offset:3px;color:var(--muted)}
+.member-chat-status{display:block;flex-basis:100%;font:12px/1.6 var(--sans);color:var(--muted);overflow-wrap:anywhere}
+.member-chat-status.is-error{color:var(--accent)}
+.dialogue-list .member-records,.dialogue-list .member-chat-status{color:var(--dialogue-muted)}
+.dialogue-list .member-chat-status.is-error{color:var(--dialogue-accent)}
+[data-chat-member][aria-disabled="true"]{cursor:progress;opacity:.7}

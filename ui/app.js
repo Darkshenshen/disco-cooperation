@@ -7,14 +7,16 @@ import { createDisplayRequest } from './display.js';
 import { renderSwarmGraph } from './swarm-graph.js';
 import { createDisclosureState, animateDisclosure, cancelDisclosure } from './disclosure.js';
 import { createMemberHistoryView } from './member-history.js';
+import { createMemberChatOpener } from './member-chat.js';
 import { applyPanelScope, validPanelScope, validateScopedList, validateScopedSnapshot, missingScopeMessage } from './scope.js';
 
 const $ = id => document.getElementById(id);
 const state = { teams: [], snapshot: null, tab: 'overview', query: '', member: '', connected: false, loading: false, live: true, cursor: 0, limit: 100, error: '', portraitError: '', warnings: [], lastRefresh: null, generation: 0, selectedKey: '', playTimer: null, expandedStreams:new Set(), progressExpanded:false, enteringEvents:new Set(), enteringMembers:new Set(), memberActivityIds:new Set() };
 const eventTracker=createRecordTracker(),memberTracker=createRecordTracker();
 const messageDisclosures=createDisclosureState();
-let boardDisclosureCleanups=[],nextMessageId=0;
-const labels = {active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
+const memberChatFeedback=new Map();
+let boardDisclosureCleanups=[],nextMessageId=0,nextChatStatus=0;
+const labels = {active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'记录已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
 const types = {message:'消息',status:'状态',assignment:'分派',progress:'进展',blocker:'阻塞',verification:'验证',lifecycle:'团队事件'};
 const str = value => typeof value === 'string' ? value : '';
 function node(tag, className, text) { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = String(text); return el; }
@@ -39,10 +41,25 @@ function openDialog(title, content) { state.returnFocus = document.activeElement
 function closeDialog() { $('dialog-backdrop').hidden = true; const target=state.returnFocus?.isConnected?state.returnFocus:[...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===state.returnFocus?.dataset?.focusKey);target?.focus(); }
 function eventDetails(event) { const content = node('div'); content.append(node('p','detail-meta',`${name(event.from)}${event.to?.length ? ` → ${event.to.map(name).join('、')}` : ''} · ${time(event.at,true)} · ${types[event.type] || event.type}`),node('p','detail-text',event.text)); openDialog('记录详情', content); }
 function showMemberHistory(memberId){if(!state.snapshot)return;openDialog(`${name(memberId)} · 本会话记录`,createMemberHistoryView({snapshot:state.snapshot,memberId,document,name,formatTime:at=>time(at,true)}));}
-function memberDetails(member) { showMemberHistory(member.id); }
+function updateMemberChatControls(){
+  for(const button of document.querySelectorAll('[data-chat-member]')){
+    const status=memberChat.status(button.dataset.chatMember);
+    button.setAttribute('aria-busy',String(status.busy));button.setAttribute('aria-disabled',String(status.busy));
+    if(button.dataset.chatLabel==='true')button.textContent=status.busy?'正在打开…':status.status==='error'||status.status==='requested'?'重试打开':'查看详情';
+  }
+  for(const note of document.querySelectorAll('[data-chat-status]')){
+    const status=memberChat.status(note.dataset.chatStatus);note.textContent=status.message;note.hidden=!status.message||memberChatFeedback.get(note.dataset.chatStatus)!==note.dataset.chatOwner;note.classList.toggle('is-error',status.status==='error');
+  }
+}
+function bindMemberChat(button,memberId,label=false){
+  button.type='button';button.dataset.chatMember=memberId;button.dataset.chatLabel=String(label);
+  button.setAttribute('aria-label',`打开${name(memberId)}的真实聊天`);
+  button.onclick=()=>{if(!memberChat.status(memberId).busy){memberChatFeedback.set(memberId,button.dataset.focusKey);void memberChat.open(memberId);}};
+  const note=node('span','member-chat-status');note.id=`chat-status-${++nextChatStatus}`;note.dataset.chatStatus=memberId;note.dataset.chatOwner=button.dataset.focusKey;note.setAttribute('role','status');note.setAttribute('aria-live','polite');button.setAttribute('aria-describedby',note.id);return note;
+}
+function memberRecordButton(memberId,focusKey){const button=node('button','text-button member-records','本会话记录');button.type='button';button.dataset.focusKey=focusKey;button.setAttribute('aria-label',`查看${name(memberId)}的本会话记录`);button.onclick=()=>showMemberHistory(memberId);return button;}
 
 function chooseMember(id,{board=false}={}){state.member=id;$('member-filter').value=id;state.limit=100;if(board){state.query='';$('search').value='';setTab('board');return;}renderViews();}
-function leaderDetails(){showMemberHistory('leader');}
 function takeEntrance(ids,id,active){if(!active||!ids.has(id))return '';ids.delete(id);return ' is-entering';}
 function renderOverview(){
   const root=$('overview');root.replaceChildren();
@@ -52,7 +69,7 @@ function renderOverview(){
   const progressCard=node('details','overview-progress');progressCard.open=state.progressExpanded;
   const summary=node('summary','progress-summary');summary.dataset.focusKey='progress-summary';summary.append(node('span','',progress.total?`${progress.completed} / ${progress.total} 位成员已记录完成`:'尚无已登记成员'));
   if(progress.total){const track=node('span','progress-track');track.setAttribute('role','progressbar');track.setAttribute('aria-label','已记录完成的成员');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax',String(progress.total));track.setAttribute('aria-valuenow',String(progress.completed));const fill=node('span','progress-fill');fill.style.width=`${progress.ratio*100}%`;track.append(fill);summary.append(track);}
-  const breakdown=node('div','progress-breakdown');for(const [key,label] of [['completed','已完成'],['active','进行中'],['reported','已汇报'],['blocked','有阻塞'],['pending','待处理'],['archived','已归档'],['other','其他状态']])if(progress[key])breakdown.append(node('span','',`${label} ${progress[key]}`));if(!progress.total)breakdown.append(node('span','','成员登记后显示进展。'));breakdown.append(node('p','detail-meta','结合成员登记状态与明确验收记录统计；已汇报、已归档分别列出。'));
+  const breakdown=node('div','progress-breakdown');for(const [key,label] of [['completed','已完成'],['active','进行中'],['reported','已汇报'],['blocked','有阻塞'],['pending','待处理'],['archived','记录已归档'],['other','其他状态']])if(progress[key])breakdown.append(node('span','',`${label} ${progress[key]}`));if(!progress.total)breakdown.append(node('span','','成员登记后显示进展。'));breakdown.append(node('p','detail-meta','结合成员登记状态与明确验收记录统计；已汇报、记录已归档分别列出。'));
   progressCard.append(summary,breakdown);progressCard.ontoggle=()=>{if(progressCard.isConnected)state.progressExpanded=progressCard.open;};root.append(progressCard);
   root.append(sectionLabel('工作流',`${overview.workstreams.length} 位成员职责`));const streams=node('div','workstream-list');
   const visible=overview.workstreams.filter(member=>!state.member||member.id===state.member);
@@ -65,7 +82,7 @@ function renderOverview(){
     const view=node('button','text-button','查看相关对话');view.dataset.focusKey=`stream-view:${member.id}`;view.onclick=()=>chooseMember(member.id,{board:true});body.append(view);stream.append(heading,body);stream.ontoggle=()=>{if(stream.isConnected){if(stream.open)state.expandedStreams.add(member.id);else state.expandedStreams.delete(member.id);}};streams.append(stream);
   }
   root.append(streams,sectionLabel('团队成员',`${state.snapshot.members.length+1} 位 · 含主协调者`));
-  const coordinator=node('button','coordinator-card');coordinator.dataset.focusKey='coordinator-overview';const copy=node('span','coordinator-copy');copy.append(node('strong','','主协调者'),node('span','coordinator-preview',overview.coordinator.latest?.text||'尚无已记录的协调者发言或分派。'));coordinator.append(avatar('leader'),copy);coordinator.onclick=leaderDetails;root.append(coordinator);
+  const coordinator=node('button','coordinator-card');coordinator.dataset.focusKey='coordinator-overview';const copy=node('span','coordinator-copy');copy.append(node('strong','','主协调者'),node('span','coordinator-preview',overview.coordinator.latest?.text||'尚无已记录的协调者发言或分派。'));coordinator.append(avatar('leader'),copy);const coordinatorActions=node('div','member-chat-actions');coordinatorActions.append(memberRecordButton('leader','coordinator-records'),bindMemberChat(coordinator,'leader'));root.append(coordinator,coordinatorActions);
   const selector=node('div','member-selector');selector.setAttribute('role','group');selector.setAttribute('aria-label','按成员筛选工作流');
   for(const member of [{id:'',name:'全部'},{id:'leader',name:'主协调者'},...state.snapshot.members]){const button=node('button','member-chip'+takeEntrance(state.enteringMembers,member.id,state.tab==='overview'));button.dataset.focusKey=`chip:${member.id}`;button.setAttribute('aria-pressed',String(state.member===member.id));button.setAttribute('aria-label',`查看${member.name||member.id}的工作流`);button.append(member.id?avatar(member.id):node('span','member-all-icon','◎'),node('span','member-chip-caption',member.name||member.id));button.onclick=()=>chooseMember(member.id);selector.append(button);}root.append(selector);
 }
@@ -125,7 +142,7 @@ function renderBoard() {
       const meta=node('span','event-meta-right'),stamp=node('time','event-time',time(event.at));stamp.title=time(event.at,true);stamp.setAttribute('datetime',event.at);meta.append(node('span','event-sequence',`#${event.seq??'—'}`),stamp);bottom.append(meta);
       if(event.status)bottom.append(badge(event.status));
       const toggle=node('button','message-toggle text-button','展开全文');toggle.hidden=true;toggle.dataset.focusKey=`expand:${event.id}`;
-      const details=node('button','event-details text-button','查看详情');details.dataset.focusKey=`event:${event.id}`;details.setAttribute('aria-label',`查看${name(presentation.speaker)}在本会话的记录`);details.onclick=()=>showMemberHistory(presentation.speaker);bottom.append(toggle,details);card.append(bottom);
+      const details=node('button','event-details text-button','查看详情');details.dataset.focusKey=`event:${event.id}`;const chatStatus=bindMemberChat(details,presentation.speaker,true);bottom.append(toggle,details,memberRecordButton(presentation.speaker,`records:${event.id}`),chatStatus);card.append(bottom);
       const portrait=node('button','message-portrait');portrait.type='button';portrait.dataset.focusKey=`portrait:${event.id}`;portrait.append(avatar(presentation.speaker));row.append(portrait,card);list.append(row);
       const ready=()=>{if(frame.isConnected)boardDisclosureCleanups.push(mountMessageDisclosure({frame,text,portrait,toggle,event}));};queueMicrotask(ready);continue;
     }
@@ -147,7 +164,7 @@ function renderMembers() {
     const latest=latestSpeakerMessage(member.id,state.snapshot.events);const card=node('button','member-row'+(member.coordinator?' coordinator-row':'')+takeEntrance(state.enteringMembers,member.id,state.tab==='members'));card.dataset.focusKey=`member:${member.id}`;
     const copy=node('span','member-row-copy'),head=node('span','member-row-head');head.append(node('strong','member-name',`@${member.name||member.id}`),node('span','member-role',member.focus||'职责未记录'));
     const meta=node('span','member-meta-inline');if(member.model)meta.append(node('span','',member.model));if(latest)meta.append(node('span','',`#${latest.seq ?? '—'}`));if(!member.coordinator)meta.append(badge(effectiveMemberStatus(member,state.snapshot.events)));if(memberRecentActivity(latest)){const activity=node('span','recorded-active'+(state.tab==='members'&&state.memberActivityIds.delete(latest.id)?' is-recent':''),'近期活跃');activity.title='该成员在最近 60 秒内有自己的已记录消息；不代表实时调度状态。';meta.append(activity);}head.append(meta);
-    copy.append(head,node('span','member-preview',latest?.text||'暂无已记录发言'));card.append(avatar(member.id),copy);card.onclick=()=>member.coordinator?leaderDetails():memberDetails(member);root.append(card);
+    copy.append(head,node('span','member-preview',latest?.text||'暂无已记录发言'));card.append(avatar(member.id),copy);const actions=node('div','member-chat-actions');actions.append(memberRecordButton(member.id,`member-records:${member.id}`),bindMemberChat(card,member.id));root.append(card,actions);
   }
 }
 function renderGraph() {
@@ -157,7 +174,7 @@ function renderGraph() {
 }
 function renderViews(){
   const focusKey=document.activeElement?.dataset?.focusKey;
-  renderOverview();renderBoard();renderMembers();state.memberActivityIds.clear();renderGraph();
+  renderOverview();renderBoard();renderMembers();state.memberActivityIds.clear();renderGraph();updateMemberChatControls();
   $('board-count').textContent=state.snapshot?.events.length||0;$('members-count').textContent=state.snapshot?state.snapshot.members.length+1:0;
   const afterRenderFocus=document.activeElement,generation=state.generation;
   // Disclosure measurement enables keyboard controls in an earlier microtask.
@@ -169,7 +186,12 @@ function renderViews(){
 function renderOptions(){$('conversation-title').textContent=state.snapshot?`当前对话 · ${state.snapshot.team.name}`:state.scope?'当前对话 · 正在读取团队':'当前对话 · 尚未绑定团队';const member=$('member-filter');member.replaceChildren(new Option('全部成员',''),new Option('主协调者','leader'));for(const m of state.snapshot?.members||[])member.append(new Option(m.name||m.id,m.id));if(state.member && ![...member.options].some(o=>o.value===state.member))state.member='';member.value=state.member;$('team-status').replaceWith(Object.assign(badge(state.snapshot?.team.status),{id:'team-status'}));}
 function setTab(tab,animate=true){const changed=state.tab!==tab;state.tab=tab;for(const button of document.querySelectorAll('[data-tab]')){const selected=button.dataset.tab===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;const panel=$(`panel-${button.dataset.tab}`);panel.hidden=!selected;panel.classList.remove('panel-enter');if(selected&&changed&&animate){void panel.offsetWidth;panel.classList.add('panel-enter');}}$('filters').hidden=tab==='overview';$('search').placeholder=tab==='members'?'搜索成员、职责、发言…':'搜索消息、职责、成员…';renderViews();}
 
-const bridge = new App({name:'Teammode',version:'1.3.2'},{availableDisplayModes:['fullscreen']});
+const bridge = new App({name:'Teammode',version:'1.3.4'},{availableDisplayModes:['fullscreen']});
+const memberChat=createMemberChatOpener({
+  resolve:args=>{if(!state.connected)throw new Error('宿主未连接，请重新打开面板后重试');return call('teammode_member_chat',args,25000);},
+  openLink:args=>bridge.openLink(args,{timeout:10000}),
+  onChange:updateMemberChatControls,
+});
 const requestDisplay=createDisplayRequest(bridge);
 const portraitLoader=createPortraitLoader(ids=>ensurePortraits(bridge,ids));
 async function requestPortraits(retry=false){
@@ -180,7 +202,7 @@ async function requestPortraits(retry=false){
   catch(error){if(generation===state.generation&&key===state.selectedKey&&state.connected){state.portraitError=`头像加载失败：${error.message}。成员记录仍可阅读。`;showPortraitNotice();}}
 }
 function applyContext(context){if(context?.theme)applyDocumentTheme(context.theme);if(context?.styles?.variables)applyHostStyleVariables(context.styles.variables);}
-async function call(name,args={}) {return decodeToolResult(await bridge.callServerTool({name,arguments:args},{timeout:15000}));}
+async function call(name,args={},timeout=15000) {return decodeToolResult(await bridge.callServerTool({name,arguments:args},{timeout}));}
 async function refresh(){
   if(!state.connected || state.loading || !validPanelScope(state.scope))return;
   state.loading=true;const generation=state.generation,scope=state.scope;
@@ -202,8 +224,9 @@ async function refresh(){
 }
 function clearVisibleHistory(){state.snapshot=null;state.teams=[];state.warnings=[];state.lastRefresh=null;stopReplay();$('dialog-backdrop').hidden=true;$('dialog-body').replaceChildren();$('dialog-title').textContent='详情';$('source-note').textContent='当前对话记录';}
 function receiveScope(scope){
+  memberChat.setScope(scope);
   messageDisclosures.setScope(scope);
-  if(applyPanelScope(state,scope)){portraitLoader.invalidate();eventTracker.update(null,[]);memberTracker.update(null,[]);clearVisibleHistory();$('search').value='';$('member-filter').value='';}
+  if(applyPanelScope(state,scope)){memberChatFeedback.clear();portraitLoader.invalidate();eventTracker.update(null,[]);memberTracker.update(null,[]);clearVisibleHistory();$('search').value='';$('member-filter').value='';}
   if(!state.scope)state.error=missingScopeMessage;
   $('refresh').disabled=!state.connected||!state.scope;$('app').setAttribute('aria-busy','false');renderOptions();renderViews();showNotice();showPortraitNotice();
 }

@@ -26,6 +26,17 @@ test('only actual message records become dialogue; other events keep their factu
   assert.equal(eventPresentation({type:'progress',from:'B'}).speaker,'B');
 });
 
+test('archive hints describe persisted records and preserve source text',()=>{
+  for(const [text,expected] of [
+    ['archive: team demo','团队记录已归档'],
+    ['archive: member B','成员 B 记录已归档'],
+    ['archive-member: member B','成员 B 记录已归档'],
+    ['set-status: member B -> archived','成员 B记录已归档'],
+  ]){
+    const event={type:'lifecycle',text};assert.equal(dialogue.lifecycleSummary(event),expected);assert.equal(event.text,text);
+  }
+});
+
 test('portrait loading coalesces refreshes and suppresses automatic retries after failure',async()=>{
   let calls=0;const loader=createPortraitLoader(async()=>{calls++;throw new Error('unavailable');});
   await assert.rejects(loader.load('team1',['A']),/unavailable/);

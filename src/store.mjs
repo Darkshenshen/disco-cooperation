@@ -173,7 +173,7 @@ export function createStore({registryPath=DEFAULT_REGISTRY_PATH}={}) {
       for(const snapshot of snapshots) {
         const sourceTeamId=snapshot.team.id,isCurrent=sourceTeamId===teamId;
         const participant=id=>!id || id==='leader' || isCurrent?id:`${sourceTeamId}:${id}`;
-        for(const member of snapshot.members)members.push({...member,id:participant(member.id),...(isCurrent?{}:{name:`${member.name} · ${snapshot.team.name}`,status:'archived'})});
+        for(const member of snapshot.members)members.push({...member,id:participant(member.id),sourceTeamId,...(isCurrent?{}:{name:`${member.name} · ${snapshot.team.name}`,status:'archived'})});
         for(const event of snapshot.events)events.push({...event,id:`${sourceTeamId}/${event.id}`,sourceTeamId,from:participant(event.from),to:event.to.map(participant),...(event.memberId?{memberId:participant(event.memberId)}:{})});
         warnings.push(...snapshot.warnings);
       }
@@ -222,7 +222,7 @@ export function createStore({registryPath=DEFAULT_REGISTRY_PATH}={}) {
         return {id:`lifecycle-${index+1}`,seq:-(team.log.length-index),at:new Date(entry.ts).toISOString(),type:'lifecycle',from:'',to:[],text:[entry.event,entry.detail].filter(Boolean).join(': ')};
       });
       const updatedAt=[team.updatedAt,...events.map(x=>x.at)].filter(time).sort().at(-1)??null;
-      return {schemaVersion:1,team:{id:teamId,name:team.teamName,status:team.status??'unknown',workspace:root,updatedAt},members:team.members.map(m=>({id:m.id,name:m.name??m.id,agentPath:m.agentPath??null,focus:m.focus??'',deliverable:m.deliverable??'',status:m.status??'unknown',cwd:m.cwd??null,...(m.model?{model:m.model}:{}),...(m.updatedAt?{updatedAt:m.updatedAt}:{})})),events:[...lifecycle,...events].sort((a,b)=>a.at.localeCompare(b.at)||a.seq-b.seq),source:{kind:'teammode',updatedAt},warnings};
+      return {schemaVersion:1,team:{id:teamId,name:team.teamName,status:team.status??'unknown',workspace:root,updatedAt},members:team.members.map(m=>({id:m.id,name:m.name??m.id,agentPath:m.agentPath??null,...(m.threadId?{threadId:m.threadId}:{}),focus:m.focus??'',deliverable:m.deliverable??'',status:m.status??'unknown',cwd:m.cwd??null,...(m.model?{model:m.model}:{}),...(m.updatedAt?{updatedAt:m.updatedAt}:{})})),events:[...lifecycle,...events].sort((a,b)=>a.at.localeCompare(b.at)||a.seq-b.seq),source:{kind:'teammode',updatedAt},warnings};
     },
     async recordEvent({workspace,teamId,type,from,to=[],text,memberId,status}) {
       const loaded=await load(workspace,teamId);

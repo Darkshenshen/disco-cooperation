@@ -1,7 +1,7 @@
 import { orderedEvents } from './graph.js';
 
 const types={message:'消息',assignment:'分派',progress:'进展',blocker:'阻塞',verification:'验证',status:'状态'};
-const statuses={active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
+const statuses={active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'记录已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
 
 // The caller supplies the already validated conversation snapshot. No global lookup
 // or agentPath matching is allowed: regenerated teams have distinct member IDs.

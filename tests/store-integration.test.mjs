@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { DEFAULT_REGISTRY_PATH } from '../src/store.mjs';
+import { createStore, DEFAULT_REGISTRY_PATH } from '../src/store.mjs';
 const exec=promisify(execFile);
 const script=fileURLToPath(new URL('../scripts/integrate-skill.mjs',import.meta.url));
 const base=fileURLToPath(new URL('../../../work/teammode-ui-run/',import.meta.url));
@@ -78,6 +78,12 @@ test('generated PowerShell register and mirror commands preserve special paths a
   assert.equal(JSON.parse(leaderResult.stdout).from,'leader');
   assert.equal(JSON.parse(leaderResult.stdout).seq,2);
   assert.deepEqual(JSON.parse(leaderResult.stdout).to,[memberId]);
+  await createStore({registryPath:registry}).bindConversation({workspace,teamId,conversationId:'chat-lifecycle'});
+  await fs.writeFile(payloadPath,JSON.stringify({workspace,teamId,conversationId:'chat-lifecycle',memberId}));
+  const check=section.match(/每次spawn或followup派工前立即执行check：\n([^\n]+)/)?.[1];assert.ok(check);
+  const lifecycleResult=await execute(check.replace(psQuote('<absolute lifecycle.json>'),psQuote(payloadPath)));
+  assert.equal(JSON.parse(lifecycleResult.stdout).decision,'reuse');
+  assert.equal(JSON.parse(lifecycleResult.stdout).memberId,memberId);
 });
 test('upgrades an existing mirror-only integration to coordinator auto-open and restores original backups',async t=>{
   await fs.mkdir(base,{recursive:true}); const dir=await fs.mkdtemp(path.join(base,'skill-upgrade-'));
@@ -93,6 +99,13 @@ test('upgrades an existing mirror-only integration to coordinator auto-open and 
   await exec(process.execPath,[script,'apply','--skill-root',dir]);
   const upgraded=await fs.readFile(path.join(dir,'SKILL.md'),'utf8');
   assert.match(upgraded,/teammode_open/);
+  assert.match(upgraded,/member-lifecycle\.mjs/);
+  assert.match(upgraded,/完成并交接后.*1 小时/);
+  assert.match(upgraded,/never respawn.*例外/);
+  assert.match(upgraded,/fork_turns.*none/);
+  assert.match(upgraded,/80%.*unknown/);
+  assert.match(upgraded,/checkId/);
+  assert.match(upgraded,/不是后台定时器/);
   assert.match(upgraded,/conversationId/);
   assert.match(upgraded,/CODEX_THREAD_ID/);
   assert.match(upgraded,/never.*child.agent/i);
@@ -116,6 +129,7 @@ test('upgrades an existing mirror-only integration to coordinator auto-open and 
   }
   const imported=await import(pathToFileURL(path.join(dir,'scripts/team-guide.mjs')));
   assert.doesNotMatch(imported.buildMemberPrompt({sessionId:'team-test',paths:{dir:path.join(dir,'.omo/teams/team-test')}},'A'),/teammode_open|Coordinator-only native sidebar startup/);
+  assert.match(imported.buildMemberPrompt({sessionId:'team-test',paths:{dir:path.join(dir,'.omo/teams/team-test')}},'A'),/真实 final.*交接/);
   await exec(process.execPath,[script,'apply','--skill-root',dir]);
   assert.equal(await fs.readFile(path.join(dir,'SKILL.md'),'utf8'),upgraded);
   await exec(process.execPath,[script,'restore','--skill-root',dir]);

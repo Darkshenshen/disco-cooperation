@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_REGISTRY_PATH } from '../src/store.mjs';
 import { localizeTeamSkill } from './team-language.mjs';
+import { lifecycleGuidance, memberLifecycleGuidance } from './lifecycle-guidance.mjs';
 
 const hash=text=>createHash('sha256').update(text).digest('hex');
 const marker='<!-- teammode-ui:begin -->';
@@ -73,7 +74,9 @@ try {
       const languageSource=await fs.readFile(new URL('./team-language.mjs',import.meta.url),'utf8');
       const chineseCommon=`原生协作工具仍是真正的通信方式。每次原生消息成功送达后，恰好记录一次 type:message 镜像，使用实际成员 ID、收件人及原文。不得提前记录、伪造送达，或因为镜像失败而重发原生消息。记录失败时向主协调者报告。进展、分派、阻塞和验证也只记录实际观察到的工作；已记录状态不是实时调度状态。使用文件写入工具创建 UTF-8 JSON，再通过 --input ABS_JSON 记录；不要把消息正文或身份插入 shell 命令。镜像只包含任务相关内容，不记录凭据。\nCLI: ${cli}\nRegistry: ${registry}`;
       const wrapper=`\n\n// Teammode UI mirror integration; original source preserved in .teammode-ui-backup.\nimport { dirname as teammodeUiDirname, join as teammodeUiJoin } from 'node:path';\nexport function buildMemberPrompt(team, id) {\n  buildMemberPromptWithoutUi(team, id);\n  const original = buildChineseMemberPrompt(team, id);\n  const workspace = team.paths?.dir ? teammodeUiDirname(teammodeUiDirname(teammodeUiDirname(team.paths.dir))) : '<registered absolute workspace>';\n  const payloadPath = teammodeUiJoin(workspace, 'work', 'teammode-ui-event-' + encodeURIComponent(id) + '.json');\n  const quote = value => "'" + String(value).replaceAll("'", "''") + "'";\n  const command = '& ' + ['node', ${JSON.stringify(cli)}, 'record', '--registry', ${JSON.stringify(registry)}, '--input', payloadPath].map(quote).join(' ');\n  const payload = { workspace, teamId: team.sessionId, type: 'message', from: id, to: ['<recipient_id>'], text: '<exact successfully delivered text>' };\n  return original + '\\n\\n' + ${JSON.stringify(chineseCommon)} + '\\n原生消息成功送达后，将实际收件人与原文写入以下文件：' + payloadPath + '\\nPayload JSON:\\n\`\`\`json\\n' + JSON.stringify(payload, null, 2) + '\\n\`\`\`\\nPowerShell mirror command:\\n' + command + '\\n先阅读以下技能中的 Standalone Codex host compatibility 部分：' + ${JSON.stringify(path.join(root,'SKILL.md'))} + '。它适用于本手册。只执行自己的成员任务，不接管主协调者流程；未经用户明确授权，不创建下级成员。';\n}\n`;
-      const patched=[localizeTeamSkill(original[0])+section,original[1].replace(signature,'function buildMemberPromptWithoutUi(team, id) {').replace('export function buildGuide(team) {','function buildGuideWithoutUi(team) {')+'\n'+languageSource+'\nexport function buildGuide(team) { return buildChineseGuide(team); }\n'+wrapper];
+      const lifecycleSection=section.replace('<!-- teammode-ui:end -->',`${lifecycleGuidance(registry)}\n<!-- teammode-ui:end -->`);
+      const lifecycleWrapper=wrapper.replace(JSON.stringify(chineseCommon),JSON.stringify(chineseCommon+'\n\n'+memberLifecycleGuidance));
+      const patched=[localizeTeamSkill(original[0])+lifecycleSection,original[1].replace(signature,'function buildMemberPromptWithoutUi(team, id) {').replace('export function buildGuide(team) {','function buildGuideWithoutUi(team) {')+'\n'+languageSource+'\nexport function buildGuide(team) { return buildChineseGuide(team); }\n'+lifecycleWrapper];
       if(manifest) {
         if(manifest.cli!==cli || manifest.registry!==registry) throw new Error('Integration paths changed; restore and inspect backup before changing configuration');
         for(let i=0;i<files.length;i++) {
