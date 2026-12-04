@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900" viewBox="0 0 600 900" preserveAspectRatio="none">
+<title>Near-black weathered ink, translucent and non-directional</title>
+<desc>Original vector material: irregular dark pigment deposits and sparse surface wear. No woven fibers or directional brush stripes. Background scene remains visible through transparent areas.</desc>
+<defs>
+<filter id="deposits" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".009 .009" numOctaves="4" seed="27" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .012 0 0 0 0 .016 0 0 0 0 .012 1.3 0 0 0 -.36"/></filter>
+<filter id="wear" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".017 .017" numOctaves="4" seed="11" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .38 0 0 0 0 .38 0 0 0 0 .33 1.15 0 0 0 -.58"/></filter>
+<filter id="dust" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".43 .43" numOctaves="2" seed="51" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .49 0 0 0 0 .44 .38 0 0 0 -.22"/></filter>
+</defs>
+<rect width="600" height="900" filter="url(#deposits)" opacity=".45"/>
+<rect width="600" height="900" filter="url(#wear)" opacity=".28"/>
+<rect width="600" height="900" filter="url(#dust)" opacity=".3"/>
+</svg>

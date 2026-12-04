@@ -1,0 +1,69 @@
+{
+  "source_package": "disco-elysium-ui",
+  "source_version": "1.0.3",
+  "selected_at": "2026-12-04",
+  "path_base": "file paths are relative to this source manifest; upstream_source_file is preserved source-package provenance, not a runtime dependency.",
+  "packaged_storage": "The build inlines the selected SVG into dist/teammode.html CSS. The source file path is provenance; packaged rendering requires no external image file.",
+  "items": [
+    {
+      "id": "street",
+      "name_zh": "马丁内斯",
+      "palette_zh": "暖灰街景",
+      "file": "../../../ui/backgrounds/street.svg",
+      "width": 1500,
+      "height": 790,
+      "crop_xywh": [
+        180,
+        0,
+        1500,
+        790
+      ],
+      "source_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/632470/ss_1733c149b614b835785ef48c2468b1e215f5c1ef.1920x1080.jpg?t=1780913406",
+      "source_page": "https://store.steampowered.com/app/632470/Disco_Elysium__The_Final_Cut/",
+      "modifications": "SVG viewport crop embedding the unchanged original JPEG; no repaint, resampling or generated pixels",
+      "sha256": "692b5dacde1dfc538d8dca1d4acdb51fbc56d0bf05707b6bf682687ef6b7cb3b",
+      "copyright": "Disco Elysium / original rights holders; excluded from MIT code license",
+      "bytes": 518710,
+      "upstream_source_file": "../game-ui/martinaise-scene.jpg",
+      "source_storage": "Original JPEG bytes embedded as a data:image/jpeg;base64 image in the SVG; no separate JPEG is required at runtime.",
+      "source_sha256": "1bf51e76f5405b8eb412644d326b6ce2e6b49e894dffb78f6e69ffb2cf3fdd03",
+      "source_bytes": 388760,
+      "source_width": 1918,
+      "source_height": 1080,
+      "source_kind": "Official Steam store screenshots, published by ZA/UM",
+      "retrieved": "2026-12-04",
+      "verification": "Downloaded from Steam appdetails screenshot list and visually inspected",
+      "license": "Not covered by MIT code license; no general redistribution or commercial license verified"
+    },
+    {
+      "id": "coast",
+      "name_zh": "海岸浮冰",
+      "palette_zh": "冷绿水面",
+      "file": "../../../ui/backgrounds/coast.svg",
+      "width": 1800,
+      "height": 1000,
+      "crop_xywh": [
+        0,
+        40,
+        1800,
+        1000
+      ],
+      "source_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/632470/ss_066e819168ec49dbee47fa128fb2ac756e89f569.1920x1080.jpg?t=1780913406",
+      "source_page": "https://store.steampowered.com/app/632470/Disco_Elysium__The_Final_Cut/",
+      "modifications": "SVG viewport crop embedding the unchanged original JPEG; no repaint, resampling or generated pixels",
+      "sha256": "e1c688ac8f3658ee71e4aa7e5220a958fc647f8045bf6cedd89aac569c35490d",
+      "copyright": "Disco Elysium / original rights holders; excluded from MIT code license",
+      "bytes": 672695,
+      "upstream_source_file": "../game-ui/coast-scene.jpg",
+      "source_storage": "Original JPEG bytes embedded as a data:image/jpeg;base64 image in the SVG; no separate JPEG is required at runtime.",
+      "source_sha256": "693208122b24e8e9fc75509f2867eadc45e806dab26764dd5917afc5d8053d72",
+      "source_bytes": 504247,
+      "source_width": 1920,
+      "source_height": 1080,
+      "source_kind": "Official Steam store screenshot, published by ZA/UM",
+      "retrieved": "2026-12-04",
+      "verification": "Visually inspected official Steam screenshot",
+      "license": "Excluded from MIT code license"
+    }
+  ]
+}

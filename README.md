@@ -1,10 +1,19 @@
 # Codex Teammode
 
-Codex 原生会话侧栏中的多 Agent 协作视图。版本 **1.3.0**。
+Codex 原生会话侧栏中的多 Agent 协作视图。版本 **1.3.2**。
 
 采用《极乐迪斯科》设定集启发的肖像档案卡布局，视觉素材来自 [Disco Elysium UI Skill](https://github.com/Darkshenshen/disco-elysium-ui-skill)。
 
-## 本次更新
+## 1.3.2 更新
+
+- 采用 Disco UI **1.0.3** 的连续积墨对话栏、磨损边框和真实场景：浅色街景、深色海岸，原始SVG及内嵌截图保持完整，离线可用。长列表背景按宽度缩放并纵向重复。
+- 对话肖像宽屏 **64px**、窄栏 **52px**，保留原始比例。长消息默认 **3行**，点击肖像、正文或「展开全文／收起」原位切换；刷新保留展开状态，切换会话范围时清空。
+- 消息「查看详情」及成员卡展示该成员在当前对话中的已记录往来与进度，包含完整原文、发件人、收件人、时间、记录类型及职责资料。主协调者同样可查看，生命周期提示仍保留原始记录入口。
+- 成员记录按精确ID筛选，保留同一会话旧团队的独立命名空间；不读取其他聊天。头像继续按需加载，不把整套原画嵌入初始HTML。
+
+**原生子agent聊天入口限制：** 当前 native MultiAgentV2 提供的是 `agentPath`，尚无经过验证的真实子聊天 `threadId` 映射。本版详情是「当前对话中已记录的往来与进度」，不是完整原生子agent聊天；不生成猜测深链，不补造未采集的工具记录，也不显示隐藏思考。宿主自身的子agent活动入口与本面板记录详情是不同能力。
+
+## 既有能力
 
 - 历史按 Codex 会话独立保存。新会话不显示其他会话的团队；同一会话重新生成团队时保留本会话记录。
 - 移除跨会话团队切换下拉框；打开面板必须提供明确的会话、工作目录和团队标识。
@@ -41,8 +50,8 @@ node scripts/integrate-skill.mjs apply --skill-root 'C:/Users/you/.codex/skills/
 
 ## 素材与验证
 
-技能原画版权归原权利人。来源和 SHA-256 保存在 [素材清单](assets/disco/skills/manifest.json)，并保留 [来源许可](assets/disco/SOURCE_LICENSE.md) 和 [第三方说明](assets/disco/THIRD_PARTY.md)。
+技能原画与场景截图版权归原权利人，游戏素材不适用原创UI皮肤的MIT许可。来源和 SHA-256 保存在 [肖像素材清单](assets/disco/skills/manifest.json) 与 [场景素材清单](assets/disco/backgrounds/manifest.json)，并保留 [来源许可](assets/disco/SOURCE_LICENSE.md) 和 [第三方说明](assets/disco/THIRD_PARTY.md)。
 
-1.3.0 在开发环境通过 60 项测试，覆盖协议、会话隔离、历史保留、图布局与回放、中文引导和事件显示。涉及已安装 Teammode skill 的测试依赖本机技能，可通过 `TEAMMODE_SKILL_ROOT` 指定。原生宿主中已验证加载新版；浏览器预览不代替原生显示验证。旧版验收记录保留于 [历史验收记录](docs/swarm-acceptance.md)。
+1.3.2 在2026-12-04最终背景与焦点修正后重新构建成功，完整 **74项测试通过、0失败**，覆盖成员记录、三行展开与刷新状态、素材完整性、协议、会话隔离、历史保留、图布局与回放、中文引导和事件显示。涉及已安装 Teammode skill 的测试依赖本机技能，可通过 `TEAMMODE_SKILL_ROOT` 指定。浏览器QA已检查360/720/1100宽度、深浅主题与详情交互；浏览器预览、构建或安装成功不代替当前版本的原生显示验证。旧版验收记录保留于 [历史验收记录](docs/swarm-acceptance.md)。
 
 仓库不包含本机团队目录、聊天记录、工作目录注册表、依赖缓存或构建缓存。

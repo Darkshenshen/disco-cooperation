@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, writeFile, rm, readFile, cp } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, writeFile, rm, readFile, readdir, cp } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -74,7 +74,13 @@ for (const packaged of [false, true]) test(`${packaged ? 'isolated packaged' : '
   }, 'model-invoked panel must advertise fullscreen instead of the legacy inline default');
   assert.match(resource.contents[0].text, /<html[\s>]/i);
   assert.doesNotMatch(resource.contents[0].text, /<(?:script|link)[^>]+(?:src|href)=["'](?:https?:|\.\/)/i);
-  assert.ok(resource.contents[0].text.length<2*1024*1024,'HTML must not embed the whole portrait collection');
+  const scenes=JSON.parse(await readFile(path.join(root,'assets/disco/backgrounds/manifest.json'),'utf8'));
+  const sceneBudget=scenes.items.reduce((total,item)=>total+4*Math.ceil(item.bytes/3)+64,0);
+  assert.ok(Buffer.byteLength(resource.contents[0].text)<2*1024*1024+sceneBudget,'HTML shell plus complete scene originals must stay within the explicit asset budget');
+  for(const file of (await readdir(path.join(root,'assets/disco/skills'))).filter(file=>file.endsWith('.png'))){
+    const encoded=(await readFile(path.join(root,'assets/disco/skills',file))).toString('base64');
+    assert.equal(resource.contents[0].text.includes(encoded),false,`${file} must remain on-demand instead of embedded in HTML`);
+  }
   const portraits=await client.callTool({name:'teammode_portraits',arguments:{ids:['logic','authority']}});
   assert.equal(portraits.isError,undefined);
   assert.deepEqual(portraits.structuredContent.portraits.map(p=>p.id),['logic','authority']);

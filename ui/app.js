@@ -1,15 +1,19 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
-import { orderedEvents, filterEvents, replayEvents, memberLastUpdate, decodeToolResult, validateSnapshot } from './graph.js';
+import { orderedEvents, filterEvents, replayEvents, decodeToolResult, validateSnapshot } from './graph.js';
 import { portraitFor, ensurePortraits } from './portraits.js';
 import { eventPresentation, lifecycleSummary, createPortraitLoader } from './dialogue.js';
 import { buildOverview, latestSpeakerMessage, createRecordTracker, effectiveMemberStatus, memberRecentActivity } from './overview.js';
 import { createDisplayRequest } from './display.js';
 import { renderSwarmGraph } from './swarm-graph.js';
+import { createDisclosureState, animateDisclosure, cancelDisclosure } from './disclosure.js';
+import { createMemberHistoryView } from './member-history.js';
 import { applyPanelScope, validPanelScope, validateScopedList, validateScopedSnapshot, missingScopeMessage } from './scope.js';
 
 const $ = id => document.getElementById(id);
 const state = { teams: [], snapshot: null, tab: 'overview', query: '', member: '', connected: false, loading: false, live: true, cursor: 0, limit: 100, error: '', portraitError: '', warnings: [], lastRefresh: null, generation: 0, selectedKey: '', playTimer: null, expandedStreams:new Set(), progressExpanded:false, enteringEvents:new Set(), enteringMembers:new Set(), memberActivityIds:new Set() };
 const eventTracker=createRecordTracker(),memberTracker=createRecordTracker();
+const messageDisclosures=createDisclosureState();
+let boardDisclosureCleanups=[],nextMessageId=0;
 const labels = {active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
 const types = {message:'消息',status:'状态',assignment:'分派',progress:'进展',blocker:'阻塞',verification:'验证',lifecycle:'团队事件'};
 const str = value => typeof value === 'string' ? value : '';
@@ -34,10 +38,11 @@ function filtered(events = state.snapshot?.events || []) { return filterEvents(e
 function openDialog(title, content) { state.returnFocus = document.activeElement; $('dialog-title').textContent = title; $('dialog-body').replaceChildren(content); $('dialog-backdrop').hidden = false; $('close-dialog').focus(); }
 function closeDialog() { $('dialog-backdrop').hidden = true; const target=state.returnFocus?.isConnected?state.returnFocus:[...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===state.returnFocus?.dataset?.focusKey);target?.focus(); }
 function eventDetails(event) { const content = node('div'); content.append(node('p','detail-meta',`${name(event.from)}${event.to?.length ? ` → ${event.to.map(name).join('、')}` : ''} · ${time(event.at,true)} · ${types[event.type] || event.type}`),node('p','detail-text',event.text)); openDialog('记录详情', content); }
-function memberDetails(member) { const effective=effectiveMemberStatus(member,state.snapshot.events); const dl = node('dl','detail-fields'); for (const [label,value] of [['职责',member.focus],['交付物',member.deliverable],['当前记录状态',labels[effective] || effective],['成员登记状态',labels[member.status] || member.status],['最近相关记录',member.updatedAt || memberLastUpdate(member.id,state.snapshot.events)],['模型',member.model || '未记录'],['Agent',member.agentPath],['工作目录',member.cwd]]) { dl.append(node('dt','',label),node('dd','',value || '未记录')); } openDialog(member.name || member.id,dl); }
+function showMemberHistory(memberId){if(!state.snapshot)return;openDialog(`${name(memberId)} · 本会话记录`,createMemberHistoryView({snapshot:state.snapshot,memberId,document,name,formatTime:at=>time(at,true)}));}
+function memberDetails(member) { showMemberHistory(member.id); }
 
 function chooseMember(id,{board=false}={}){state.member=id;$('member-filter').value=id;state.limit=100;if(board){state.query='';$('search').value='';setTab('board');return;}renderViews();}
-function leaderDetails(){const latest=buildOverview(state.snapshot).coordinator.latest;if(latest)eventDetails(latest);else openDialog('主协调者',node('p','detail-text','尚无已记录的协调者发言或分派。'));}
+function leaderDetails(){showMemberHistory('leader');}
 function takeEntrance(ids,id,active){if(!active||!ids.has(id))return '';ids.delete(id);return ' is-entering';}
 function renderOverview(){
   const root=$('overview');root.replaceChildren();
@@ -65,19 +70,65 @@ function renderOverview(){
   for(const member of [{id:'',name:'全部'},{id:'leader',name:'主协调者'},...state.snapshot.members]){const button=node('button','member-chip'+takeEntrance(state.enteringMembers,member.id,state.tab==='overview'));button.dataset.focusKey=`chip:${member.id}`;button.setAttribute('aria-pressed',String(state.member===member.id));button.setAttribute('aria-label',`查看${member.name||member.id}的工作流`);button.append(member.id?avatar(member.id):node('span','member-all-icon','◎'),node('span','member-chip-caption',member.name||member.id));button.onclick=()=>chooseMember(member.id);selector.append(button);}root.append(selector);
 }
 
+function mountMessageDisclosure({frame,text,portrait,toggle,event}){
+  const handle=messageDisclosures.bind(event.id);let collapsible=false,fullHeight=0,collapsedHeight=0,lastWidth=-1;
+  const buttons=[portrait,toggle];
+  const update=()=>{
+    const expanded=handle.expanded&&collapsible;
+    frame.classList.toggle('is-collapsed',collapsible&&!expanded);frame.classList.toggle('is-expanded',expanded);
+    frame.classList.toggle('is-collapsible',collapsible);toggle.hidden=!collapsible;portrait.disabled=!collapsible;
+    toggle.textContent=expanded?'收起':'展开全文';
+    for(const control of [frame,...buttons]){
+      if(collapsible){control.setAttribute('aria-expanded',String(expanded));control.setAttribute('aria-controls',text.id);}
+      else{control.removeAttribute('aria-expanded');control.removeAttribute('aria-controls');}
+    }
+    if(collapsible){frame.setAttribute('role','button');frame.tabIndex=0;portrait.setAttribute('aria-label',`${expanded?'收起':'展开'}${name(event.from)}的消息`);}
+    else{frame.removeAttribute('role');frame.removeAttribute('tabindex');portrait.setAttribute('aria-label',`${name(event.from)}的头像`);}
+  };
+  const measure=()=>{
+    if(!frame.isConnected||!frame.getBoundingClientRect().width)return;
+    cancelDisclosure(frame);frame.classList.remove('is-collapsed');
+    fullHeight=text.getBoundingClientRect().height;collapsedHeight=parseFloat(getComputedStyle(text).lineHeight)*3;
+    collapsible=fullHeight>collapsedHeight+1;update();
+  };
+  const activate=()=>{
+    if(!collapsible)return;const from=frame.getBoundingClientRect().height;handle.toggle(true);
+    update();frame.classList.remove('is-collapsed');
+    animateDisclosure(frame,from,handle.expanded?fullHeight:collapsedHeight,{reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,onFinish:update});
+  };
+  portrait.onclick=toggle.onclick=activate;
+  frame.onclick=()=>{const selection=window.getSelection();if(selection&&!selection.isCollapsed&&frame.contains(selection.anchorNode))return;activate();};
+  frame.onkeydown=e=>{if(collapsible&&(e.key==='Enter'||e.key===' ')){e.preventDefault();activate();}};
+  const observer=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{const width=entries[0]?.contentRect.width;if(width!==lastWidth){lastWidth=width;measure();}}):null;
+  observer?.observe(frame);measure();
+  return ()=>{observer?.disconnect();cancelDisclosure(frame);};
+}
 function renderBoard() {
+  for(const cleanup of boardDisclosureCleanups)cleanup();boardDisclosureCleanups=[];
   const root = $('board'); root.replaceChildren();
   if (!state.snapshot) { root.append(state.error ? empty(state.connected?'无法读取团队记录':'宿主桥不可用',state.connected?'查看上方错误信息。修复记录来源后，点击刷新重试。':'请从 Codex 的 Teammode 原生侧栏重新打开此视图。') : empty(state.connected ? '还没有团队记录' : '等待宿主连接',state.connected ? '在主会话中登记工作目录后，点击刷新即可查看团队。' : '请从 Codex 的 Teammode 原生侧栏打开此视图。')); return; }
   const events = filtered(); root.append(sectionLabel('团队对话',`${events.length} 条记录 · 时间正序`));
   if (!events.length) { root.append(empty(state.snapshot.events.length ? '没有匹配的记录' : '团队尚无事件',state.snapshot.events.length ? '试试其他关键词或切换成员筛选。' : '成员记录进展或消息后，会在这里显示。','☷')); return; }
   const list = node('div','event-list dialogue-list');
+  const latestMessageId=events.filter(event=>event.type==='message').at(-1)?.id;
   for (const event of events.slice(-state.limit)) {
     const presentation=eventPresentation(event);const isDialogue=presentation.kind==='dialogue';
     if(presentation.layout==='hint'){
       const row=node('div','system-hint'),button=node('button','system-hint-button');button.dataset.focusKey=`event:${event.id}`;button.setAttribute('aria-label',`${lifecycleSummary(event)}，查看原始详情`);
       button.append(node('span','system-hint-text',`— ${lifecycleSummary(event)} —`),node('time','system-hint-time',time(event.at,true)));button.onclick=()=>eventDetails(event);row.append(button);list.append(row);continue;
     }
-    const row = node('div',`event-row ${isDialogue?'dialogue-turn':`system-note compact-note${presentation.layout==='blocker'?' is-blocker':''}`}${takeEntrance(state.enteringEvents,event.id,state.tab==='board')}`); const card = node('article','event-card'); const top = node('div','event-top');
+    const row = node('div',`event-row ${isDialogue?`dialogue-turn${event.id===latestMessageId?' is-latest-dialogue':''}`:`system-note compact-note${presentation.layout==='blocker'?' is-blocker':''}`}${takeEntrance(state.enteringEvents,event.id,state.tab==='board')}`); const card = node('article','event-card'); const top = node('div','event-top');
+    if(isDialogue){
+      const frame=node('div','message-preview'),text=node('p','event-text');text.id=`message-body-${++nextMessageId}`;text.append(node('strong','event-author',name(presentation.speaker)),document.createTextNode(` — ${event.text||'无附加说明'}`));frame.append(text);frame.dataset.focusKey=`preview:${event.id}`;card.append(frame);
+      const bottom=node('div','event-bottom dialogue-meta');
+      if(event.to?.length)bottom.append(node('span','event-target',`→ ${event.to.map(id=>name(id)).join('、')}`));
+      const meta=node('span','event-meta-right'),stamp=node('time','event-time',time(event.at));stamp.title=time(event.at,true);stamp.setAttribute('datetime',event.at);meta.append(node('span','event-sequence',`#${event.seq??'—'}`),stamp);bottom.append(meta);
+      if(event.status)bottom.append(badge(event.status));
+      const toggle=node('button','message-toggle text-button','展开全文');toggle.hidden=true;toggle.dataset.focusKey=`expand:${event.id}`;
+      const details=node('button','event-details text-button','查看详情');details.dataset.focusKey=`event:${event.id}`;details.setAttribute('aria-label',`查看${name(presentation.speaker)}在本会话的记录`);details.onclick=()=>showMemberHistory(presentation.speaker);bottom.append(toggle,details);card.append(bottom);
+      const portrait=node('button','message-portrait');portrait.type='button';portrait.dataset.focusKey=`portrait:${event.id}`;portrait.append(avatar(presentation.speaker));row.append(portrait,card);list.append(row);
+      const ready=()=>{if(frame.isConnected)boardDisclosureCleanups.push(mountMessageDisclosure({frame,text,portrait,toggle,event}));};queueMicrotask(ready);continue;
+    }
     top.append(node('span','event-author',isDialogue?`@${name(presentation.speaker)}`:`${types[event.type]||event.type}${presentation.speaker?` · ${name(presentation.speaker)}`:''}`));
     if (event.to?.length) top.append(node('span','event-target',`→ ${event.to.map(id=>`@${name(id)}`).join(' ')}`));
     const meta=node('span','event-meta-right');meta.append(node('span','event-sequence',`#${event.seq ?? '—'}`),node('time','event-time',time(event.at,true)));top.append(meta);card.append(top);
@@ -104,11 +155,21 @@ function renderGraph() {
   $('timeline').max=all.length;$('timeline').value=count;$('timeline').disabled=!all.length;$('play').disabled=!all.length;$('live').classList.toggle('active',state.live);$('live').textContent=state.live?'最新记录':'返回最新';$('replay-position').textContent=`${count} / ${all.length}`;$('replay-time').textContent=count?`${state.live?'截至':'回放至'} ${time(all[count-1].at,true)}`:'时间线起点';
   renderSwarmGraph({root:$('graph'),details:$('edge-details'),snapshot:state.snapshot,events,portraitFor,name,live:state.live,cutoffAt:count?all[count-1].at:null,active:state.tab==='graph',selectedMember:state.member,motionKey:JSON.stringify([state.selectedKey,state.query,state.member]),onSelect:id=>chooseMember(id),onPortraitError:portraitDisplayError,onEdge:edge=>{const detail=node('div');for(const event of edge.events)detail.append(node('p','detail-meta',time(event.at,true)),node('p','detail-text',event.text),node('hr'));openDialog(`${name(edge.from)} → ${name(edge.to)}`,detail);}});
 }
-function renderViews(){ const focusKey=document.activeElement?.dataset?.focusKey;renderOverview();renderBoard();renderMembers();state.memberActivityIds.clear();renderGraph();$('board-count').textContent=state.snapshot?.events.length||0;$('members-count').textContent=state.snapshot?state.snapshot.members.length+1:0;if(focusKey&&$('dialog-backdrop').hidden)[...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===focusKey)?.focus({preventScroll:true}); }
+function renderViews(){
+  const focusKey=document.activeElement?.dataset?.focusKey;
+  renderOverview();renderBoard();renderMembers();state.memberActivityIds.clear();renderGraph();
+  $('board-count').textContent=state.snapshot?.events.length||0;$('members-count').textContent=state.snapshot?state.snapshot.members.length+1:0;
+  const afterRenderFocus=document.activeElement,generation=state.generation;
+  // Disclosure measurement enables keyboard controls in an earlier microtask.
+  if(focusKey)queueMicrotask(()=>{
+    if(generation===state.generation&&document.activeElement===afterRenderFocus&&$('dialog-backdrop').hidden)
+      [...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===focusKey)?.focus({preventScroll:true});
+  });
+}
 function renderOptions(){$('conversation-title').textContent=state.snapshot?`当前对话 · ${state.snapshot.team.name}`:state.scope?'当前对话 · 正在读取团队':'当前对话 · 尚未绑定团队';const member=$('member-filter');member.replaceChildren(new Option('全部成员',''),new Option('主协调者','leader'));for(const m of state.snapshot?.members||[])member.append(new Option(m.name||m.id,m.id));if(state.member && ![...member.options].some(o=>o.value===state.member))state.member='';member.value=state.member;$('team-status').replaceWith(Object.assign(badge(state.snapshot?.team.status),{id:'team-status'}));}
 function setTab(tab,animate=true){const changed=state.tab!==tab;state.tab=tab;for(const button of document.querySelectorAll('[data-tab]')){const selected=button.dataset.tab===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;const panel=$(`panel-${button.dataset.tab}`);panel.hidden=!selected;panel.classList.remove('panel-enter');if(selected&&changed&&animate){void panel.offsetWidth;panel.classList.add('panel-enter');}}$('filters').hidden=tab==='overview';$('search').placeholder=tab==='members'?'搜索成员、职责、发言…':'搜索消息、职责、成员…';renderViews();}
 
-const bridge = new App({name:'Teammode',version:'1.3.0'},{availableDisplayModes:['fullscreen']});
+const bridge = new App({name:'Teammode',version:'1.3.2'},{availableDisplayModes:['fullscreen']});
 const requestDisplay=createDisplayRequest(bridge);
 const portraitLoader=createPortraitLoader(ids=>ensurePortraits(bridge,ids));
 async function requestPortraits(retry=false){
@@ -141,6 +202,7 @@ async function refresh(){
 }
 function clearVisibleHistory(){state.snapshot=null;state.teams=[];state.warnings=[];state.lastRefresh=null;stopReplay();$('dialog-backdrop').hidden=true;$('dialog-body').replaceChildren();$('dialog-title').textContent='详情';$('source-note').textContent='当前对话记录';}
 function receiveScope(scope){
+  messageDisclosures.setScope(scope);
   if(applyPanelScope(state,scope)){portraitLoader.invalidate();eventTracker.update(null,[]);memberTracker.update(null,[]);clearVisibleHistory();$('search').value='';$('member-filter').value='';}
   if(!state.scope)state.error=missingScopeMessage;
   $('refresh').disabled=!state.connected||!state.scope;$('app').setAttribute('aria-busy','false');renderOptions();renderViews();showNotice();showPortraitNotice();

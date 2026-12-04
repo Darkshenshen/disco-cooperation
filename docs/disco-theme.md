@@ -1,5 +1,62 @@
 # Disco theme adaptation
 
+## 当前来源：Disco UI 1.0.3 / Teammode 1.3.2
+
+本轮核对日期为 **2026-12-04**。用户提供的本地风格包位于 `C:/Users/shenshengyi/Documents/Codex/2026-12-03/wo-z/outputs/disco-elysium-ui`；其 README 与 SKILL.md 均标注 **1.0.3**，文件更新时间为当天13:24。采用该版本的近黑色积墨、非规则磨损边框及连续对话流表现，仍以侧栏中的真实团队记录为内容，不复制示例台词或场景式游戏业务。
+
+新材质 `assets/materials/dialogue-ink.svg`（1486字节）和 `dialogue-frame.svg`（1513字节）是原包原创 SVG，适用 MIT，不是从游戏提取的 UI。原始版权与完整许可随 `assets/disco/SOURCE_LICENSE.md` 保留，逐文件字节与 SHA256 记录在 `assets/disco/THIRD_PARTY.md`。按用户补充要求，现另采用`street`和`coast`两张实际游戏场景取景；它们内嵌官方截图，属于第三方图像，**不适用MIT**。原有24张技能肖像继续保留各自来源与权利说明。
+
+1.0.3 的两张纸纹与本项目此前保存的1.0.2原件 **字节完全相同**，因此既有纸纹边界测量仍适用；新增积墨材质的半透明合成需要单独检查，不能借用纸纹的对比度结论。对话区文字、次要标签及系统提示均按最亮可能背景进行保守合成检查。系统提示保留30px紧凑行与原始详情入口；头像、记录原文和对话范围不因风格调整而改变。
+
+项目内的四个原件分别位于 `ui/textures/paper-light.svg`、`ui/textures/paper-dark.svg`、`ui/materials/dialogue-ink.svg`、`ui/materials/dialogue-frame.svg`，均逐字节保留。对话背景使用 RGB(5,8,6)、0.83 不透明度；墨迹与边框是独立且不响应指针事件的装饰层，正文保持不透明。
+
+### 用户补充：实际场景背景
+
+选中原包`assets/backgrounds/street.svg`与`coast.svg`，逐字节复制到`ui/backgrounds/`。`assets/disco/backgrounds/manifest.json`只列出这两项，保留官方Steam来源、原包取景、SVG与内嵌JPEG校验信息；清单的`file`是相对于清单的项目源路径。内嵌JPEG保留原字节，运行时无独立JPEG或外网请求。
+
+- 日间使用暖灰街景`url('./backgrounds/street.svg')`。原包取景为`[180,0,1500,790]`；已查看1918×1080原图，790px下边界避开底部HUD，并保留电车、道路和暖灰光线。
+- 夜间使用冷绿海岸`url('./backgrounds/coast.svg')`。原包取景为`[0,40,1800,1000]`；已查看1920×1080原图，左侧码头、浮冰和开阔水面适合作为肖像外缘的景物。
+- 场景铺在真实记录区后方，左侧肖像周围可见景物，右侧墨栏承载正文；不额外增加高横幅、虚构对话或可误认成功能控件的游戏HUD。CSS缩放取景不改变保存的素材原件，不能声称SVG场景属于MIT原创皮肤。
+
+场景按容器宽度（至少800px）等比缩放、纵向重复，避免数百条历史记录把整张背景无限放大。保存的素材原件仍完整不变。
+
+新增`tests/backgrounds.test.mjs`检查选中素材与原图嵌入哈希、取景尺寸、无外部图像依赖，以及使用现有esbuild SVG loader的离线内联完整性。实际侧栏构图、窄屏中文宽度与最新构建视觉验收由主协调者完成。
+
+### 1.3.2 对话与成员详情
+
+- 对话肖像宽屏为 **64px**，小于560px的窄栏为 **52px**；保留720:1000原始比例，不裁剪、不染色，肖像左侧露出真实场景，右侧积墨承载正文。
+- 消息正文默认最多 **3行**。实际溢出时显示「展开全文／收起」，也可点击肖像或正文原位切换；短消息不显示无效展开控件，选中文本不误触展开。键盘焦点与减少动态效果偏好保持可用。
+- 同一面板范围刷新时保留展开状态；更换会话、团队或授权token，以及清除scope时重置。刷新返焦在控件挂载后完成，并检查范围代次及用户是否已经移动焦点。
+- 成员卡、主协调者及消息的「查看详情」进入该成员的**本会话记录**，显示职责、交付物和按时间排序的完整往来、分派、进展、阻塞、验证及状态；保留发件人、收件人、时间和记录类型。生命周期单行提示继续打开该条原始记录。
+- 详情说明为「当前对话中已记录的往来与进度」。这不是完整的原生子agent聊天：当前native MultiAgentV2只提供agentPath，没有经过验证的真实子聊天ID映射，因此不生成猜测深链，也不展示未采集工具历史或隐藏思考。官方存在真实聊天ID深链，但它不能把agentPath自动转换成聊天ID。
+- 详情只使用已验证scope的snapshot；成员ID必须精确匹配，旧团队命名空间不会与当前成员混同。未知成员不返回历史，切换或清除scope时同步清空弹窗，历史原文不翻译、不改写。
+
+### 1.3.2 验证
+
+2026-12-04在长列表场景与刷新返焦修正稳定后，重新执行`npm run build`成功、完整`npm test` **74项通过、0失败**。覆盖三行展开状态、减少动态效果、快速切换、成员记录边界、场景原件、头像按需加载，以及既有协议、对话隔离、历史保留与回放。
+
+HTML体积检查采用2MiB壳体预算加两张场景原件的base64预算；同时直接核对24张头像的完整base64均未嵌入HTML，避免用放宽体积限制掩盖头像全量加载。
+
+主协调者已在本地浏览器QA完成360/720/1100宽度的24项布局无横向溢出检查，验证展开／收起、刷新保留、成员4条往来及清除scope无残留。最终长列表背景和返焦修正仍需按最新构建复核。上述是浏览器QA证据，不冒称原生宿主已显示当前版本。
+
+### 1.3.1 初版构建与对比检查（加入场景前）
+
+`npm run build` 成功，完整 `npm test` **62项通过、0失败**。原件哈希检查固定了材质假设；新的对比测试把白底与83%墨层合成，忽略只会压暗的积墨，再采用磨损层和粉尘层可能达到的最大透明度，逐通道向上取整得到背景上界 **#3b3d39**。这一上界比实际任一主题下的正文衬底更保守。
+
+| 文字角色 | 色值 | 最低对比度 |
+|---|---|---:|
+| 作者与正文标签 | #ebe6d6 | 8.796:1 |
+| 次要信息与系统提示 | #b8b9ac | 5.528:1 |
+| 强调与详情入口 | #ff9a63 | 5.257:1 |
+| 当前消息 | #faf4df | 9.971:1 |
+| 历史消息 | #d1cdbf | 6.900:1 |
+
+该测试不把磨损边框当作正文背景：正文有独立内边距，边框留在外缘。后续修改材质、透明度或前景颜色时需重新检查。浏览器中的窄屏、点击和视觉观感仍需通过最终QA验收，不能由数值测试替代。
+
+上表保留1.3.1初版对比测量；下文1.3.0紧凑档案版的基础密度原则继续适用，消息行数、肖像宽度、背景与详情行为以本页1.3.2说明为准。视觉验收使用独立本地QA、360/720/1100宽度、明暗主题，以及已安装 **1.3.0** 的完整HTML作为基线。QA只复制当前对话明确指定团队中的消息，并将额外中文测试样例标明为构造数据；不读取或复制其他真实聊天的历史。浏览器QA不等同于原生侧栏验收。
+
+## 既有纸纹与排版依据（1.3.0）
+
 The native panel uses the user-selected `disco-elysium-ui` system's **nocturne** palette, compact layout and host-controlled light/dark theme. Source is the local export whose README identifies `Darkshenshen/disco-elysium-ui-skill`, at `C:/Users/shenshengyi/Documents/Codex/2026-12-03/wo-z/outputs/disco-elysium-ui`.
 
 The two palettes now copy source **1.0.2** `tokens.json` values unchanged, including the corrected nocturne light ink/muted/accent/line colors. Backgrounds are muted paper or plum-black; narrative text uses Georgia/Chinese serif fallbacks; controls retain system sans-serif. Only the two retained structural paper SVGs are copied unchanged under `ui/textures` and inlined by the offline build. These are opaque images: light uses `multiply`, dark uses `soft-light` on body, Graph and dialog backgrounds. No opacity reduction or transparent-overlay interpretation is applied. Source portraits are not tinted, cropped or filtered.
@@ -19,14 +76,14 @@ Retained source assets:
 
 The previous footer portrait-credit styles were removed when attribution moved into the copyright dialog. Existing text-button styles keep that entry accessible without displaying a permanent credit block.
 
-## 当前设计：紧凑档案版（1.3.0）
+## 继承的基础设计：紧凑档案版（1.3.0）
 
-本节是当前实现依据。保留 Disco 原画、nocturne 配色和纸张纹理，参考艺术设定集的人物研究页与地图边注组织信息。图形采用有编号的矩形肖像档案卡，已替代 1.2.0 蜂巢；不要依据后面的历史说明恢复蜂巢或团队切换下拉框。
+本节记录1.3.0形成的基础设计；与上文冲突的消息交互以1.3.2为准。保留 Disco 原画、nocturne 配色和纸张纹理，参考艺术设定集的人物研究页与地图边注组织信息。图形采用有编号的矩形肖像档案卡，已替代 1.2.0 蜂巢；不要依据后面的历史说明恢复蜂巢或团队切换下拉框。
 
 ### 标题、正文和控件
 
 - Teammode 标题在桌面为 **18px**，窄栏为 **16px**。标题栏组合品牌、当前对话名称及刷新按钮；当前对话名称可以省略显示，但不会重新引入跨对话团队选择。
-- 对话列表和消息预览为 **13px**，保留作者、接收者、顺序及时间层级。长对话最多显示五行，通过明确的「查看详情」按钮读取全文。
+- 对话列表和消息预览为 **13px**，保留作者、接收者、顺序及时间层级。1.3.0的五行预览已由1.3.2的三行原位展开替代；「查看详情」现在打开成员已记录往来。
 - 完整详情正文保留 **14px**、约 1.7 倍行高，供长文连续阅读；紧凑列表与完整阅读界面承担不同任务，不要求把详情机械缩到 13px。
 - 桌面常规控件最小高度为 **36px**，粗指针设备提高至 **44px**。缩短标题栏、过滤区、工作流和回放区的留白，同时保留键盘焦点、原生控件语义和全部操作入口。
 

@@ -49,12 +49,41 @@ for (const [theme, selector] of [['light', /:root\s*\{([^}]+)\}/], ['dark', /:ro
   });
 }
 
-test('texture contrast bounds match the retained source 1.0.2 structural assets', async () => {
+test('texture contrast bounds match structural paper retained unchanged in source 1.0.3', async () => {
   for (const [name, expected] of [
     ['paper-light.svg', 'a955f1fd095d8d0ca4f68c3661a5d6c797a78c6b2c38f15f64d57fbb9b252e37'],
     ['paper-dark.svg', 'bc3bff4e9f0b163dd185b4d4376995dc854d7313b3a4ab86f2a35cadccdc99e0'],
   ]) {
     const bytes = await readFile(new URL(`../ui/textures/${name}`, import.meta.url));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), expected, `${name}: reassess texture contrast bounds when updating artwork`);
+  }
+});
+
+test('dialogue text stays readable over white behind the translucent ink and its brightest wear',()=>{
+  const variables=Object.fromEntries([...css.matchAll(/--(dialogue-[a-z-]+)\s*:\s*([^;\n}]+)/g)].map(match=>[match[1],match[2].trim()]));
+  assert.ok(variables['dialogue-ink-rgb'],'the actual dialogue ink color must be explicit');
+  const ink=variables['dialogue-ink-rgb'].split(/\s+/).map(Number),opacity=Number(variables['dialogue-ink-opacity']);
+  assert.equal(ink.length,3);assert.ok(ink.every(channel=>channel>=0&&channel<=255));assert.ok(opacity>0&&opacity<=1);
+  // SVG filter alpha is clamped to [0,1]. Ignore dark deposits to maximize the
+  // background, then bound wear at (1.15-.58)*.28 and dust at (.38-.22)*.3.
+  // White behind the translucent base is brighter than either page theme.
+  const over=(below,above,alpha)=>below.map((channel,i)=>channel*(1-alpha)+above[i]*alpha);
+  let brightest=over([255,255,255],ink,opacity);
+  brightest=over(brightest,[.38,.38,.33].map(v=>v*255),(1.15-.58)*.28);
+  brightest=over(brightest,[.5,.49,.44].map(v=>v*255),(.38-.22)*.3);
+  const background='#'+brightest.map(channel=>Math.ceil(channel).toString(16).padStart(2,'0')).join('');
+  for(const role of ['text','muted','accent','current','history']){
+    const foreground=variables[`dialogue-${role}`];assert.match(foreground||'',/^#[0-9a-f]{6}$/i,`dialogue-${role} must be testable`);
+    const ratio=contrast(foreground,background);assert.ok(ratio>=4.5,`${role}/${background}+white: ${ratio.toFixed(3)} < 4.5`);
+  }
+});
+
+test('dialogue material bytes match the source used for alpha contrast bounds',async()=>{
+  for(const [name,hash] of [
+    ['dialogue-ink.svg','ccd90526866909e6098c24b87f17f813c85d52bbdf8beeb5ddcf183236a5f77e'],
+    ['dialogue-frame.svg','a08c8035d430cdec11ac063fe81f44f97df66491f60113257897f418768f233a'],
+  ]){
+    const bytes=await readFile(new URL(`../ui/materials/${name}`,import.meta.url));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),hash,`${name}: reassess alpha bounds after a material change`);
   }
 });

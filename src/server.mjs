@@ -24,7 +24,7 @@ export async function createServer({ registryPath } = {}) {
   }
   const icon = await readFile(new URL('../assets/icon.svg', import.meta.url), 'utf8');
   const server = new McpServer({
-    name: 'teammode-ui', version: '1.3.0', title: 'Teammode',
+    name: 'teammode-ui', version: '1.3.2', title: 'Teammode',
     icons: [{ src: `data:image/svg+xml;base64,${Buffer.from(icon).toString('base64')}`, mimeType: 'image/svg+xml', sizes: ['any'] }],
   });
   const resourceMeta = {

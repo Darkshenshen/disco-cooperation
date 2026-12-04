@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="880" viewBox="0 0 520 880" preserveAspectRatio="none">
+<title>Worn, uneven dialogue frame — original web vector</title>
+<defs><filter id="wear" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".09 .19" numOctaves="3" seed="14"/><feColorMatrix type="saturate" values="0"/><feComposite in2="SourceGraphic" operator="in"/><feBlend in2="SourceGraphic" mode="multiply"/></filter></defs>
+<g filter="url(#wear)">
+<path d="M6 0L19 0 16 102 20 106 15 112 17 225 13 230 18 371 13 379 16 509 11 517 14 654 10 660 11 826 4 840 0 832 5 664 2 656 7 503 4 496 8 338 5 330 8 181 5 172Z" fill="#b5b4a2" fill-opacity=".79"/>
+<path d="M504 0L517 0 516 75 511 80 518 87 513 224 517 231 513 344 519 349 514 458 519 462 514 600 518 610 514 749 520 759 516 873 503 865 506 746 502 738 507 598 503 590 508 447 504 440 510 284 506 276Z" fill="#b0b3a4" fill-opacity=".85"/>
+<path d="M2 826L128 834 131 839 252 844 258 841 381 852 385 857 517 864 516 878 379 866 375 863 249 855 245 858 121 847 116 842 0 838Z" fill="#a4a8a0" fill-opacity=".85"/>
+<path d="M14 0L509 0 508 5 344 3 340 6 201 4 195 7 15 5Z" fill="#aeb0a0" fill-opacity=".48"/>
+</g>
+<g fill="#e1dfcb" opacity=".28"><path d="M7 102h7v27H7z M6 337h6v9H6z M7 650h4v58H7z M510 177h5v46h-5z M509 515h5v18h-5z M507 710h5v31h-5z"/></g>
+<g fill="#171e18" opacity=".65"><path d="M5 210h9v4H5z M5 424h7v10H5z M509 99h8v7h-8z M507 388h9v4h-9z M503 801h12v10h-12z"/></g>
+</svg>
