@@ -2,6 +2,7 @@ node_modules/
 dist/
 .tmp/
 .omo/
+.codex-swarm/
 work/
 .env
 .env.*

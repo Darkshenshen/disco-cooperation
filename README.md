@@ -4,6 +4,14 @@ Codex 原生会话侧栏中的多 Agent 协作视图与可校验的协作协议�
 
 采用《极乐迪斯科》设定集启发的肖像档案卡布局，视觉素材来自 [Disco Elysium UI Skill](https://github.com/Darkshenshen/disco-elysium-ui-skill)。
 
+## 独立 Codex Swarm skill
+
+现在也提供可单独安装的 [`codex-swarm`](skills/codex-swarm/SKILL.md)：复制整个 `skills/codex-swarm` 文件夹到 `~/.codex/skills/codex-swarm`，让 Codex 重新发现技能后，使用 `$codex-swarm` 发起任务。只需要 Node.js 24+ 和宿主提供的 Codex 原生多 agent 工具；无需安装 Teammode、插件、面板或 npm 依赖。
+
+它以公开 Swarm 的协作方式为参考：主 agent 协调，成员按明确边界工作、直接中文交流，交付由其他成员独立验收。技能负责指导调用工具，自带状态脚本校验派工、依赖、文件交付和验收，所有历史写在指定工作目录的 `.codex-swarm`，按当前主会话隔离。详细命令随技能一起分发。
+
+已完成且空闲满 1 小时，或可靠宿主指标达到 80% 时，下次派工采用新身份与干净上下文；这是本项目策略。退役为逻辑调度限制，脚本不会后台计时、调用模型、关闭宿主 agent 或自动归档原生聊天。旧 Teammode 入口仍可独立使用，两者不共享注册表或历史；独立 skill 暂不提供可视面板。
+
 ## 1.4.0 更新
 
 - 在既有 Teammode 入口增加 Swarm 模式：公共中文任务说明、直接成员讨论、任务依赖与写入范围校验、独立验收和返工。交付及验收绑定文件内容摘要，详见[协议与恢复](docs/swarm-protocol.md)。
