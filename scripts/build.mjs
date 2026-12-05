@@ -32,6 +32,13 @@ for (const file of ['plugin.json', 'mcp.json', 'assets/icon.svg', 'dist/server.m
   await copyFile(path.join(root, file), path.join(packaged, file));
 }
 await cp(path.join(root,'assets/disco'),path.join(packaged,'assets/disco'),{recursive:true});
+// Ship protocol tools alongside the installed plugin. Keep the mode outside
+// skills/ so Codex does not discover a competing second Teammode entry point.
+for(const directory of ['scripts','src','docs','resources/teammode-swarm']) await mkdir(path.join(packaged,directory),{recursive:true});
+for(const file of ['scripts/event.mjs','scripts/member-lifecycle.mjs','scripts/swarm.mjs','scripts/integrate-skill.mjs','scripts/team-language.mjs','scripts/lifecycle-guidance.mjs','scripts/swarm-guidance.mjs','src/store.mjs','src/member-lifecycle.mjs','src/swarm-state.mjs','src/swarm-files.mjs','src/swarm-view.mjs','docs/swarm-protocol.md','docs/agent-lifecycle.md']) {
+  await copyFile(path.join(root,file),path.join(packaged,file));
+}
+await copyFile(path.join(root,'skills/teammode-swarm/SKILL.md'),path.join(packaged,'resources/teammode-swarm/SKILL.md'));
 await writeFile(path.join(marketplace, '.agents/plugins/marketplace.json'), JSON.stringify({
   name: 'teammode-local', interface: { displayName: 'Teammode Local' },
   plugins: [{ name: 'teammode-ui', source: { source: 'local', path: './plugins/teammode-ui' },

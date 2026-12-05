@@ -35,10 +35,10 @@
 
 1. 在当前团队`artifacts/`写简短交接：当前目标与约束、已确认决定、完成的文件和验证、未完成项、下一步、禁止重复或覆盖的事项。保留原始日志及文件，避免把全部工具输出重新灌入新上下文。
 2. 收到真实final后记录complete；到期check或明确换代retire将旧身份标记为logical retired，不再派工。运行中或派工尚未确认时不得retire；单独的interrupt不等于final或交接完成。是否归档本地记录是独立动作。没有runtime close证据就只写“逻辑退役（不再派工）”，不能声称运行时已关闭。保留旧team目录、ui-events和artifacts，不执行delete。
-3. 在同一已登记workspace创建新团队代次，使用新team sessionId。**新teamId不是conversationId**，主聊天的conversationId始终不变。团队保持至少两个互不重叠的成员任务；只有一个独立任务时使用普通子代理，不虚构第二个成员。
+3. 优先在当前团队用正式 `add-member` 追加全新 memberId 与 task_name，保留旧名册和所有历史。Swarm 的未完成任务满足 `reassign` 条件后交给同团队新成员，原 taskId 与交付历史保留。新的独立任务也可以在同一已登记 workspace 建新团队代次；本轮没有跨团队任务迁移，`reassign` 只能使用当前团队名册。**新 teamId 不是 conversationId**，主聊天的 conversationId 始终不变。团队保持有实际任务的成员，不虚构队友。
 4. 登记新成员并生成启动提示。新`task_name`必须与本主线程树中旧代理不同，例如`review_phase2`，不能把旧代理路径重新绑定给新人。使用`spawn_agent`的`fork_turns:"none"`，给出精简任务、交接文件及手册路径；不要用followup代替这一步。按当前并发上限安排，不能通过改全局并发绕过限制。
 5. 将spawn实际返回的agentPath通过`team.mjs bind-agent`绑定到新名册，记录真实cwd。身份必须以工具结果为准，不能预先伪造成功绑定或成员送达事件。
-6. 用**同一个主聊天conversationId**显式绑定新teamId。新旧团队目录均保留，不能把别的聊天历史迁入。即使用户关闭了面板也执行历史绑定，但不因此重新打开面板。
+6. 同团队追加成员沿用原绑定；仅在新建团队代次时，用**同一个主聊天 conversationId**显式绑定新 teamId。新旧团队目录均保留，不能把别的聊天历史迁入。即使用户关闭了面板也执行历史绑定，但不因此重新打开面板。
 7. 核对新快照中既有新成员也有本会话旧历史。当前store按sourceTeamId区分旧成员、按teamId区分事件；原文与历史身份保持不变。只在用户要求打开或现行已授权启动规则适用时请求原生面板；工具请求成功不等同于宿主显示已验收。
 
 创建团队时，在该团队workspace执行现有脚本；省略`--session`会生成新的团队sessionId，后续使用命令返回的真实值：
@@ -63,7 +63,7 @@ spawn是native工具调用，不是shell命令。成功后再逐一`bind-agent`�
 node '<teammode-ui-root>/scripts/event.mjs' bind --registry '<same absolute registry>' --input '<absolute binding.json>'
 ```
 
-当前脚本的成员ID、名称、taskName与focus唯一性检查包含已归档成员，不能在同一团队直接重复旧身份。跨代新team沿用现有历史聚合能力，无需增加虚假retire按钮。若未来需要单成员原地替换，应设计明确的`replace-member`与新旧身份关联，不覆盖旧ID或历史消息；这是建议，当前没有该命令。
+当前脚本的成员 ID、名称、taskName 与 focus 唯一性检查包含已归档成员；同团队换代须为追加成员提供新的具体名称与职责描述，不能覆盖或重复旧身份。现有 `add-member` 加 Swarm `reassign` 可保留旧身份并移交未完成任务，没有 `replace-member` 命令。跨代新 team 沿用历史聚合能力，但不会迁移旧 team 的任务或依赖。
 
 ## 派工前CLI及状态
 
@@ -95,6 +95,8 @@ node '<teammode-ui-root>/scripts/member-lifecycle.mjs' check --registry '<absolu
 | `retire` | `reason` | 仅已完成且无待确认派工的成员可逻辑退役；状态不可复用或还原 |
 
 `check`的`reuse`返回一次性`checkId`并保留派工凭据，退出码0才允许派工。同一成员并发检查仅一个获得凭据；`blocked_dispatch`表示先前派工结果仍待确认，不能另发任务。`blocked_running`应等待实际final。`blocked_untracked`表示既有native身份没有可靠生命周期记录，不能用team.json的archived或文件mtime推断其空闲时长；首次接入须由协调者确认该身份实际final，写交接，再用独立dispatchId执行complete。该录入是人的／协调者的事实确认，CLI无法自行验证native最终输出。
+
+首次新建成员尚未调用原生 spawn 时，协调者可在 `check` 输入附 `nativeNotSpawned:true`。仅名册状态仍为 pending、没有真实 bind-agent 记录、没有历史派工的首次登记允许此声明；add-member 预留的 agentPath 只是期望路径，不能据此视为已有运行代理。真实 spawn 成功后先 bind-agent 记录工具返回的身份，再执行 start；没有真实绑定的 start 必须失败。既有代理或结果未知的 spawn 不得用 nativeNotSpawned 绕过 blocked_untracked，也不能伪造 complete。
 
 `new_identity_required`将逻辑退役持久化，原因是`idle_timeout`或`context_threshold`，之后即使上下文降低也不能复用。所有非reuse的check退出码2；输入、边界、锁或写入错误退出码1。已用dispatchId永久保留，后续新任务不得重用；相同dispatchId重复complete不会推迟completedAt，旧任务的complete不能覆盖新任务运行。首次blocked_untracked也持久化agentPath锚点，后续不能偷换身份。空闲以本机时钟计算，从complete开始，不以最后消息、归档或启动时间计算；若本机时间早于成员上次已保存的观察时间，所有迁移均失败关闭，先恢复正确时钟后重试，不手改历史时间。
 

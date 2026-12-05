@@ -57,12 +57,13 @@ function contextEvidence(value) {
   if(value.reliable!==true||value.source!=='host'||!Number.isSafeInteger(value.used)||value.used<0||!Number.isSafeInteger(value.limit)||value.limit<=0)fail('上下文阈值仅接受可靠宿主used/limit整数证据');
   return {status:'known',source:'host',used:value.used,limit:value.limit,ratio:value.used/value.limit};
 }
-const fields={check:['context'],start:['checkId','dispatchId','nativeSucceeded'],complete:['dispatchId','nativeFinalConfirmed','handoffPath'],retire:['reason'],cancel:['checkId','nativeNotDispatched']};
+const fields={check:['context','nativeNotSpawned'],start:['checkId','dispatchId','nativeSucceeded'],complete:['dispatchId','nativeFinalConfirmed','handoffPath'],retire:['reason'],cancel:['checkId','nativeNotDispatched']};
 function validateInput(command,input) {
   if(!Object.hasOwn(fields,command))fail('未知生命周期命令');
   if(!object(input))fail('输入必须是JSON对象');
   const allowed=['workspace','teamId','conversationId','memberId',...fields[command]];
   if(Object.keys(input).some(k=>!allowed.includes(k)))fail('存在未知输入字段');
+  if(input.nativeNotSpawned!==undefined&&input.nativeNotSpawned!==true)fail('首次创建需明确确认原生身份尚未创建');
   if(!text(input.memberId)||input.memberId==='leader')fail('成员必须是登记名册中的子成员');
   if(['start','complete'].includes(command)&&!text(input.dispatchId))fail('缺少有效派工dispatchId');
   if(['start','cancel'].includes(command)&&!text(input.checkId))fail('缺少派工检查凭据');
@@ -133,6 +134,15 @@ export function createMemberLifecycle({registryPath=DEFAULT_REGISTRY_PATH,now=Da
       const anchored=record?.agentPath!==null&&record?.agentPath===agentPath;
       await assertUniqueIdentity(root,input,agentPath,anchored);
       if(!record){record={memberId:input.memberId,agentPath,status:agentPath?'untracked':'ready',usedDispatchIds:[]};state.members.push(record);}
+      // Stock team.mjs preallocates agentPath on add-member, before native spawn.
+      // Only a coordinator's explicit runtime observation AND pristine roster/log
+      // evidence may distinguish that planned path from an existing unknown agent.
+      const added=team.log?.some(e=>e.event==='add-member'&&e.detail?.startsWith(`member ${input.memberId} (`));
+      const bound=team.log?.some(e=>e.event==='bind-agent'&&e.detail?.startsWith(`member ${input.memberId} -> `));
+      if(input.nativeNotSpawned===true){
+        if(team.schemaVersion!==3||team.transport!=='multi_agent_v2'||member.status!=='pending'||!added||bound||record.usedDispatchIds.length||!['ready','untracked'].includes(record.status))fail('首次创建证据不成立：成员已绑定、运行或存在历史派工');
+        record.status='ready';record.preSpawn=true;
+      }
       if(record.agentPath!==null&&record.agentPath!==agentPath)fail('旧成员身份发生变化，禁止覆盖；请建立新身份／团队代次');
       const current=now();if(!Number.isFinite(current))fail('本地时钟无效');
       if(record.lastObservedAt&&current<Date.parse(record.lastObservedAt))fail('本地时钟回拨，停止派工与状态迁移；恢复正确时钟后重试，不改历史时间');
@@ -142,7 +152,7 @@ export function createMemberLifecycle({registryPath=DEFAULT_REGISTRY_PATH,now=Da
         if(record.status==='retired')return persist({decision:'new_identity_required',context});
         if(record.status==='running')return persist({decision:'blocked_running',context});
         if(record.pending){await persist();return {memberId:record.memberId,status:record.status,decision:'blocked_dispatch',context};}
-        if(record.status==='untracked'||record.status==='ready'&&agentPath!==null){record.agentPath=agentPath;record.status='untracked';return persist({decision:'blocked_untracked',context});}
+        if(record.status==='untracked'||record.status==='ready'&&agentPath!==null&&input.nativeNotSpawned!==true){record.agentPath=agentPath;record.status='untracked';return persist({decision:'blocked_untracked',context});}
         const reason=record.status==='completed'&&current-Date.parse(record.completedAt)>=IDLE_LIMIT_MS?'idle_timeout':context.status==='known'&&context.ratio>=CONTEXT_LIMIT_RATIO?'context_threshold':null;
         record.context=context;
         if(reason){Object.assign(record,{status:'retired',retiredAt:at,reason});return persist({decision:'new_identity_required'});}
@@ -154,9 +164,10 @@ export function createMemberLifecycle({registryPath=DEFAULT_REGISTRY_PATH,now=Da
         if(record.status==='running'&&record.dispatchId===input.dispatchId&&record.dispatchCheckId===input.checkId)return persist();
         if(!record.pending||record.pending.checkId!==input.checkId)fail('派工检查凭据不匹配；不得绕过check');
         if(!agentPath)fail('native成功后必须先登记实际agentPath，再记录start');
+        if(record.preSpawn&&(!bound||member.status!=='active'))fail('首次native成功后必须执行bind-agent登记真实绑定');
         if(record.usedDispatchIds.includes(input.dispatchId))fail('dispatchId已经用过；新派工必须使用永久唯一的新dispatchId');
         record.usedDispatchIds.push(input.dispatchId);
-        Object.assign(record,{status:'running',agentPath,dispatchId:input.dispatchId,dispatchCheckId:input.checkId,startedAt:at});delete record.pending;
+        Object.assign(record,{status:'running',agentPath,dispatchId:input.dispatchId,dispatchCheckId:input.checkId,startedAt:at});delete record.pending;delete record.preSpawn;
         return persist();
       }
       if(command==='cancel') {

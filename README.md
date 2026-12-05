@@ -1,10 +1,17 @@
 # Codex Teammode
 
-Codex 原生会话侧栏中的多 Agent 协作视图。版本 **1.3.4**。
+Codex 原生会话侧栏中的多 Agent 协作视图与可校验的协作协议。版本 **1.4.0**。
 
 采用《极乐迪斯科》设定集启发的肖像档案卡布局，视觉素材来自 [Disco Elysium UI Skill](https://github.com/Darkshenshen/disco-elysium-ui-skill)。
 
-## 1.3.4 更新
+## 1.4.0 更新
+
+- 在既有 Teammode 入口增加 Swarm 模式：公共中文任务说明、直接成员讨论、任务依赖与写入范围校验、独立验收和返工。交付及验收绑定文件内容摘要，详见[协议与恢复](docs/swarm-protocol.md)。
+- 派工凭据桥接已有生命周期检查，先真实 native 成功再确认；公共帖子与 UI 镜像只是记录，`send_message` 不唤醒空闲成员，协调者检查后使用 `followup_task`。
+- 安装包包含协议 CLI 和可逆技能集成资源；升级保留初始备份，恢复也保护用户修改。仅增强一个已有 Teammode 入口，不安装竞争技能。
+- 按宿主实际并发额度安排成员；4 个总槽位时建议主会话 + 2 worker + 1 verifier。没有后台 daemon、自动 native close 或无任务 monitor。可靠上下文不可得时记 unknown，不估算 80%。
+
+## 1.3.4 历史更新
 
 - 「查看详情」与成员卡进入对应成员的原生子对话；通过官方 App Server 元数据接口验证当前父会话与成员路径，再用宿主 `openLink` 打开真实聊天链接。不会猜测 ID 或读取聊天正文。
 - 「本会话记录」保留为次级入口。支持失败重试、加载防重复、切换会话后丢弃旧请求；归档状态明确标为「记录已归档」。
@@ -49,7 +56,7 @@ node scripts/event.mjs register --workspace 'C:/absolute/workspace'
 node scripts/integrate-skill.mjs apply --skill-root 'C:/Users/you/.codex/skills/teammode'
 ```
 
-需另行安装 Teammode skill；本项目提供面板和事件桥接，不替代 Agent 调度器。安装后刷新插件或重启 Codex。保留安装目录供后续本地市场更新使用。
+需另行安装基础 Teammode skill；本项目提供面板、状态 CLI 与其 Swarm 模式。集成器将模式写入原技能 references，保留唯一入口。安装后刷新插件或重启 Codex。保留安装目录供后续本地市场更新与 CLI 使用；复制安装包到另一机器后重新 apply，路径由当地安装位置解析。备份恢复见[安装说明](docs/install.md)。
 
 主协调者通过 `teammode_open` 传入 `{conversationId, workspace, teamId}`。`conversationId` 来自主会话的 `CODEX_THREAD_ID`，不能使用子成员标识或其他会话的身份。每次创建或恢复团队都应先通过 `event.mjs bind --input ABS_JSON` 持久绑定，JSON 使用相同三个字段。缺少会话范围时不返回历史。已绑定团队完成后归档并保留记录。
 

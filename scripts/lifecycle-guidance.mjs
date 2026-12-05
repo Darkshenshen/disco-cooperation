@@ -14,13 +14,14 @@ export function lifecycleGuidance(registry) {
 1. 每次spawn或followup派工前立即执行check：
 ${command('check')}
 check可附context:{source:"host",reliable:true,used:<宿主实际值>,limit:<宿主实际值>}；没有可靠值就省略。仅decision:reuse且退出码0允许派工，并保存返回的一次性checkId。check会保留派工凭据；并发check只允许一个，不能为检查展示而随意调用。blocked_running等待真实final；blocked_dispatch先核查未完成派工；blocked_untracked须确认已有代理的真实final、交接后用complete登记，不能从team.json归档时间开始计时。new_identity_required（退出码2）禁止复用旧身份。
+首次尚未 spawn 的成员，只有确认名册仍为 pending、没有 bind-agent 和历史 dispatch 时，check 才附 nativeNotSpawned:true；add-member 预留的 agentPath 字符串不代表原生身份已经存在。既有代理不可用此字段绕过 blocked_untracked。start 必须在真实 spawn 成功并 bind-agent 后执行。
 2. native成功派工后才执行start：
 ${command('start')}
 输入另含checkId、本次唯一dispatchId、nativeSucceeded:true。新spawn先bind-agent登记工具实际返回的agentPath。不得预先记录成功。若native确认未派工，使用cancel命令并提供checkId、nativeNotDispatched:true；结果未知时先核查，不取消、不重复派工。成功native但start记录失败时保留原凭据重试记录，绝不重新发任务。
 3. 收到真实final且artifacts交接已写入后才执行complete：
 ${command('complete')}
 输入另含dispatchId、nativeFinalConfirmed:true、handoffPath（本团队artifacts内的非空普通文件绝对路径）。交接含目标与约束、已完成文件、验证证据、剩余事项、下一步。重复同一complete不重置空闲计时。协调者负责确认final；CLI只记录确认声明，不能自行观察native。首次接入已存在代理时complete可记录其当前真实final与独立dispatchId。
-4. 到期check会持久化retired，终止复用；显式retire只允许已完成成员并需reason。不可手改JSON取消退役。新任务建立新team代次／成员ID与全树唯一新task_name，spawn时fork_turns:"none"并只传精简交接。保持同一个conversationId并bind新team，旧team目录、ui-events、artifacts与成员身份永远保留，除非用户明确要求删除。不能把旧agentPath重新绑定成新人。单任务不虚构队友，按现有团队准入规则安排。
+4. 到期check会持久化retired，终止复用；显式retire只允许已完成成员并需reason。不可手改JSON取消退役。优先在同一team正式add-member全新memberId与全树唯一task_name，保留旧名册和历史；spawn时fork_turns:"none"并只传精简交接。Swarm未完成任务满足reassign条件后由协调者移交给同team新身份。新的独立任务也可建立新team代次，保持同conversationId并bind新team；本轮不支持跨team迁移任务，reassign不可跨team。旧team目录、ui-events、artifacts与成员身份永远保留，除非用户明确要求删除。不能把旧agentPath重新绑定成新人。单任务不虚构队友，按现有团队准入规则安排。
 
 start、complete、retire、cancel均通过相同CLI与--input执行。退出码1表示输入、边界、锁或持久化失败；不得绕过失败继续派工。派工凭据不自动到期，以免原生结果未知时误发第二次。锁超时先查看owner.json并确认原进程已经结束，再人工恢复锁；不清理历史状态。具体载荷、能力边界和恢复流程见产品docs/agent-lifecycle.md。
 `;

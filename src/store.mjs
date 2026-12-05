@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { readSwarmEvents } from './swarm-view.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -217,6 +218,7 @@ export function createStore({registryPath=DEFAULT_REGISTRY_PATH}={}) {
     async getSnapshot({workspace,teamId}) {
       const {root,dir,team}=await load(workspace,teamId);
       const {events,warnings}=await eventsAt(root,dir);
+      events.push(...await readSwarmEvents(root,dir,teamId));
       const lifecycle=(team.log??[]).map((entry,index)=>{
         if(!entry || !time(entry.ts) || typeof entry.event!=='string') fail('CORRUPT',`Invalid lifecycle log in ${teamId}`);
         return {id:`lifecycle-${index+1}`,seq:-(team.log.length-index),at:new Date(entry.ts).toISOString(),type:'lifecycle',from:'',to:[],text:[entry.event,entry.detail].filter(Boolean).join(': ')};

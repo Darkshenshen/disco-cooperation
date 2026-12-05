@@ -20,7 +20,7 @@ try {
     & npm.cmd test
     if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed; installation was not attempted.' }
   }
-  foreach ($relativeFile in @('.agents/plugins/marketplace.json', 'plugins/teammode-ui/plugin.json', 'plugins/teammode-ui/mcp.json', 'plugins/teammode-ui/dist/server.mjs', 'plugins/teammode-ui/dist/teammode.html')) {
+  foreach ($relativeFile in @('.agents/plugins/marketplace.json', 'plugins/teammode-ui/plugin.json', 'plugins/teammode-ui/mcp.json', 'plugins/teammode-ui/dist/server.mjs', 'plugins/teammode-ui/dist/teammode.html', 'plugins/teammode-ui/scripts/integrate-skill.mjs', 'plugins/teammode-ui/scripts/swarm.mjs', 'plugins/teammode-ui/resources/teammode-swarm/SKILL.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $marketplaceRoot $relativeFile) -PathType Leaf)) {
       throw "Missing built artifact: $relativeFile"
     }

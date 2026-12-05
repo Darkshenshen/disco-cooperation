@@ -26,6 +26,22 @@ async function fixture(t) {
   const complete=()=>api.run('complete',{...input,dispatchId:'dispatch-1',nativeFinalConfirmed:true,handoffPath});
   return {api,input,scope,dir,root,registryPath,teamFile,team,bind,start,complete,handoffPath,advance:ms=>now+=ms,store};
 }
+test('stock roster preallocates a pending path: explicit never-spawned evidence permits first dispatch only',async t=>{
+  const f=await fixture(t),member=f.team.members[0];
+  Object.assign(f.team,{schemaVersion:3,transport:'multi_agent_v2',status:'active'});
+  Object.assign(member,{status:'pending',taskName:'new',agentPath:'/root/new'});
+  f.team.log.push({event:'add-member',detail:'member A (ownership): test'});
+  await fs.writeFile(f.teamFile,JSON.stringify(f.team));
+  assert.equal((await f.api.run('check',f.input)).decision,'blocked_untracked');
+  const check=await f.api.run('check',{...f.input,nativeNotSpawned:true});
+  assert.equal(check.decision,'reuse');
+  await assert.rejects(f.api.run('start',{...f.input,checkId:check.checkId,dispatchId:'first',nativeSucceeded:true}),/登记|绑定/);
+  member.status='active';f.team.log.push({event:'bind-agent',detail:'member A -> agent /root/new'});
+  await fs.writeFile(f.teamFile,JSON.stringify(f.team));
+  await f.api.run('start',{...f.input,checkId:check.checkId,dispatchId:'first',nativeSucceeded:true});
+  await assert.rejects(f.api.run('check',{...f.input,nativeNotSpawned:true}),/首次|绑定|运行/);
+});
+
 test('completion and handoff start the one hour idle clock; retired is terminal and team identity stays intact',async t=>{
   const f=await fixture(t);await f.start();const original=await fs.readFile(f.teamFile,'utf8');
   f.advance(7200000);assert.equal((await f.api.run('check',f.input)).decision,'blocked_running');

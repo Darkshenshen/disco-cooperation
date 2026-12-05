@@ -10,7 +10,9 @@ async function fixture(t,mode='normal'){
   const dir=await fs.mkdtemp(path.join(base,'app-server-metadata-')),log=path.join(dir,'calls.jsonl');
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const {createAppServerMetadataReader}=await api();
-  return {read:createAppServerMetadataReader({executable:process.execPath,executableArgs:[fileURLToPath(new URL('./fixtures/member-chat-cli.mjs',import.meta.url)),'--test-log',log,'--test-mode',mode],timeoutMs:mode==='hang'?250:3000}),calls:async()=> (await fs.readFile(log,'utf8')).trim().split('\n').map(JSON.parse)};
+  // The same budget also covers starting the schema CLI. Under parallel tests,
+  // 250 ms can expire there before the hanging RPC is ever reached.
+  return {read:createAppServerMetadataReader({executable:process.execPath,executableArgs:[fileURLToPath(new URL('./fixtures/member-chat-cli.mjs',import.meta.url)),'--test-log',log,'--test-mode',mode],timeoutMs:3000}),calls:async()=> (await fs.readFile(log,'utf8')).trim().split('\n').map(JSON.parse)};
 }
 test('official CLI reader scopes every page, opts out of history, projects metadata and closes its process',async t=>{
   const {read,calls}=await fixture(t),result=await read(parent);

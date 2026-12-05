@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_REGISTRY_PATH } from '../src/store.mjs';
 import { localizeTeamSkill } from './team-language.mjs';
 import { lifecycleGuidance, memberLifecycleGuidance } from './lifecycle-guidance.mjs';
+import { swarmGuidance, memberSwarmGuidance, swarmResources } from './swarm-guidance.mjs';
 
 const hash=text=>createHash('sha256').update(text).digest('hex');
 const marker='<!-- teammode-ui:begin -->';
@@ -20,6 +21,23 @@ async function regular(file) {
   const stat=await fs.lstat(file);
   if(!stat.isFile() || stat.isSymbolicLink() || stat.nlink>1) throw new Error(`Expected regular unlinked file: ${file}`);
 }
+const resourceFiles=['references/teammode-swarm.md','references/swarm-protocol.md'];
+async function resourcePath(root,relative) {
+  let cursor=root;
+  for(const component of relative.split('/')) {
+    cursor=path.join(cursor,component);
+    const stat=await fs.lstat(cursor).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
+    if(stat?.isSymbolicLink() || stat && !stat.isDirectory() && (!stat.isFile() || stat.nlink>1)) throw new Error(`Unsafe integration path: ${relative}`);
+    if(stat && path.relative(root,await fs.realpath(cursor)).startsWith('..')) throw new Error(`Unsafe integration path: ${relative}`);
+  }
+  return cursor;
+}
+async function optionalText(file) {try{return await fs.readFile(file,'utf8');}catch(error){if(error.code==='ENOENT')return null;throw error;}}
+async function saveOriginal(file,text) {
+  const current=await optionalText(file);
+  if(current!==null) {await regular(file);if(current!==text)throw new Error(`Untracked backup differs; inspect before applying: ${file}`);return;}
+  await fs.writeFile(file,text,{flag:'wx',mode:0o600});
+}
 try {
   const [command,...args]=process.argv.slice(2); const flags={};
   for(let i=0;i<args.length;i+=2) {
@@ -33,6 +51,7 @@ try {
   if(!path.isAbsolute(cli)||!path.isAbsolute(registry)) throw new Error('CLI and registry paths must be absolute');
   await regular(cli);
   const backup=path.join(root,'.teammode-ui-backup');
+  await resourcePath(root,'.teammode-ui-backup');
   const manifestPath=path.join(backup,'manifest.json');
   const files=['SKILL.md','scripts/team-guide.mjs'];
   for(const file of files) {
@@ -45,17 +64,33 @@ try {
     let manifest;
     try { await regular(manifestPath); manifest=JSON.parse(await fs.readFile(manifestPath,'utf8')); }
     catch(error) { if(error.code!=='ENOENT') throw error; }
-    if(manifest && (manifest.version!==1 || !Array.isArray(manifest.files) || manifest.files.length!==2 || manifest.files.some((f,i)=>f.path!==files[i] || typeof f.originalHash!=='string' || typeof f.patchedHash!=='string'))) throw new Error('Invalid integration backup manifest');
+    if(manifest && (![1,2].includes(manifest.version) || !Array.isArray(manifest.files) || manifest.files.length!==2 || manifest.files.some((f,i)=>f.path!==files[i] || typeof f.originalHash!=='string' || typeof f.patchedHash!=='string'))) throw new Error('Invalid integration backup manifest');
+    if(manifest?.version===2 && !manifest.resources) throw new Error('Missing resource backup manifest');
+    if(manifest?.resources && (!Array.isArray(manifest.resources) || manifest.resources.length!==resourceFiles.length || manifest.resources.some((f,i)=>f.path!==resourceFiles[i] || !(f.originalHash===null || typeof f.originalHash==='string') || typeof f.patchedHash!=='string'))) throw new Error('Invalid resource backup manifest');
+    for(const f of manifest?.resources??[]) {
+      const current=await optionalText(await resourcePath(root,f.path));
+      const currentHash=current===null?null:hash(current);
+      if(command!=='status' && ![f.originalHash,f.patchedHash,f.pendingPatchedHash].includes(currentHash)) throw new Error(`File changed after integration; refusing to overwrite: ${f.path}`);
+      if(f.originalHash!==null) {
+        const saved=path.join(backup,`${path.basename(f.path)}.original`);await regular(saved);
+        if(hash(await fs.readFile(saved,'utf8'))!==f.originalHash) throw new Error(`Backup integrity check failed: ${f.path}`);
+      }
+    }
     if(command==='status') { process.stdout.write(`${JSON.stringify({installed:!!manifest && !manifest.restored,backup,cli:manifest?.cli,registry:manifest?.registry})}\n`); }
     else if(command==='restore') {
       if(!manifest) throw new Error('No integration backup to restore');
       for(const f of manifest.files) {
         const current=hash(await fs.readFile(path.join(root,f.path),'utf8'));
-        if(current!==f.patchedHash && current!==f.originalHash) throw new Error(`File changed after integration; refusing to overwrite: ${f.path}`);
+        if(![f.patchedHash,f.originalHash,f.pendingPatchedHash].includes(current)) throw new Error(`File changed after integration; refusing to overwrite: ${f.path}`);
         const saved=path.join(backup,`${path.basename(f.path)}.original`); await regular(saved);
         if(hash(await fs.readFile(saved,'utf8'))!==f.originalHash) throw new Error(`Backup integrity check failed: ${f.path}`);
       }
       for(const f of manifest.files) await write(path.join(root,f.path),await fs.readFile(path.join(backup,`${path.basename(f.path)}.original`),'utf8'));
+      for(const f of manifest.resources??[]) {
+        const target=await resourcePath(root,f.path);
+        if(f.originalHash===null) await fs.unlink(target).catch(error=>{if(error.code!=='ENOENT')throw error;});
+        else await write(target,await fs.readFile(path.join(backup,`${path.basename(f.path)}.original`),'utf8'));
+      }
       // Preserve backups as evidence; status now reports restored and apply can reuse them.
       manifest.restored=true; await write(manifestPath,JSON.stringify(manifest,null,2));
       process.stdout.write(`Restored original skill and bootstrap; backups retained at ${backup}\n`);
@@ -74,24 +109,44 @@ try {
       const languageSource=await fs.readFile(new URL('./team-language.mjs',import.meta.url),'utf8');
       const chineseCommon=`原生协作工具仍是真正的通信方式。每次原生消息成功送达后，恰好记录一次 type:message 镜像，使用实际成员 ID、收件人及原文。不得提前记录、伪造送达，或因为镜像失败而重发原生消息。记录失败时向主协调者报告。进展、分派、阻塞和验证也只记录实际观察到的工作；已记录状态不是实时调度状态。使用文件写入工具创建 UTF-8 JSON，再通过 --input ABS_JSON 记录；不要把消息正文或身份插入 shell 命令。镜像只包含任务相关内容，不记录凭据。\nCLI: ${cli}\nRegistry: ${registry}`;
       const wrapper=`\n\n// Teammode UI mirror integration; original source preserved in .teammode-ui-backup.\nimport { dirname as teammodeUiDirname, join as teammodeUiJoin } from 'node:path';\nexport function buildMemberPrompt(team, id) {\n  buildMemberPromptWithoutUi(team, id);\n  const original = buildChineseMemberPrompt(team, id);\n  const workspace = team.paths?.dir ? teammodeUiDirname(teammodeUiDirname(teammodeUiDirname(team.paths.dir))) : '<registered absolute workspace>';\n  const payloadPath = teammodeUiJoin(workspace, 'work', 'teammode-ui-event-' + encodeURIComponent(id) + '.json');\n  const quote = value => "'" + String(value).replaceAll("'", "''") + "'";\n  const command = '& ' + ['node', ${JSON.stringify(cli)}, 'record', '--registry', ${JSON.stringify(registry)}, '--input', payloadPath].map(quote).join(' ');\n  const payload = { workspace, teamId: team.sessionId, type: 'message', from: id, to: ['<recipient_id>'], text: '<exact successfully delivered text>' };\n  return original + '\\n\\n' + ${JSON.stringify(chineseCommon)} + '\\n原生消息成功送达后，将实际收件人与原文写入以下文件：' + payloadPath + '\\nPayload JSON:\\n\`\`\`json\\n' + JSON.stringify(payload, null, 2) + '\\n\`\`\`\\nPowerShell mirror command:\\n' + command + '\\n先阅读以下技能中的 Standalone Codex host compatibility 部分：' + ${JSON.stringify(path.join(root,'SKILL.md'))} + '。它适用于本手册。只执行自己的成员任务，不接管主协调者流程；未经用户明确授权，不创建下级成员。';\n}\n`;
-      const lifecycleSection=section.replace('<!-- teammode-ui:end -->',`${lifecycleGuidance(registry)}\n<!-- teammode-ui:end -->`);
-      const lifecycleWrapper=wrapper.replace(JSON.stringify(chineseCommon),JSON.stringify(chineseCommon+'\n\n'+memberLifecycleGuidance));
+      const mirrorException='Swarm exception: for a Swarm post, record post-result delivered only after native success; the snapshot derives exactly one public message from that post. Do not additionally call event.mjs record for the same text. The legacy one-message mirror rule applies only to non-Swarm messages.';
+      const lifecycleSection=section.replace(common,common+'\n'+mirrorException).replace('<!-- teammode-ui:end -->',`${lifecycleGuidance(registry)}\n${swarmGuidance(registry)}\n<!-- teammode-ui:end -->`);
+      const lifecycleWrapper=wrapper.replace(JSON.stringify(chineseCommon),JSON.stringify(chineseCommon+'\nSwarm 例外：Swarm post 在 native 成功后仅 post-result delivered，快照从帖子派生一次公共消息；同文不得再 event.mjs record。非 Swarm 消息仍按前述单次镜像流程。\n\n'+memberLifecycleGuidance+'\n\n'+memberSwarmGuidance(root)));
       const patched=[localizeTeamSkill(original[0])+lifecycleSection,original[1].replace(signature,'function buildMemberPromptWithoutUi(team, id) {').replace('export function buildGuide(team) {','function buildGuideWithoutUi(team) {')+'\n'+languageSource+'\nexport function buildGuide(team) { return buildChineseGuide(team); }\n'+lifecycleWrapper];
+      const resources=await swarmResources();
+      // Validate every resource before creating any backup or writing a target.
+      const resourceOriginals=await Promise.all(resourceFiles.map(async file=>optionalText(await resourcePath(root,file))));
       if(manifest) {
         if(manifest.cli!==cli || manifest.registry!==registry) throw new Error('Integration paths changed; restore and inspect backup before changing configuration');
         for(let i=0;i<files.length;i++) {
           if(hash(original[i])!==manifest.files[i].originalHash) throw new Error('Backup integrity check failed');
           const current=hash(await fs.readFile(path.join(root,files[i]),'utf8'));
-          if(current!==manifest.files[i].originalHash && current!==manifest.files[i].patchedHash) throw new Error(`File changed after integration; refusing to overwrite: ${files[i]}`);
+          if(![manifest.files[i].originalHash,manifest.files[i].patchedHash,manifest.files[i].pendingPatchedHash].includes(current)) throw new Error(`File changed after integration; refusing to overwrite: ${files[i]}`);
         }
       } else {
-        await fs.mkdir(backup);
-        for(let i=0;i<files.length;i++) await fs.writeFile(path.join(backup,`${path.basename(files[i])}.original`),original[i],{flag:'wx',mode:0o600});
+        await fs.mkdir(backup,{recursive:true});
+        for(let i=0;i<files.length;i++) await saveOriginal(path.join(backup,`${path.basename(files[i])}.original`),original[i]);
         manifest={version:1,cli,registry,createdAt:new Date().toISOString(),files:files.map((file,i)=>({path:file,originalHash:hash(original[i]),patchedHash:hash(patched[i])}))};
         await write(manifestPath,JSON.stringify(manifest,null,2));
       }
+      if(!manifest.resources) {
+        manifest.resources=[];
+        for(const [index,file] of resourceFiles.entries()) {
+          const content=resourceOriginals[index];
+          if(content!==null) await saveOriginal(path.join(backup,`${path.basename(file)}.original`),content);
+          manifest.resources.push({path:file,originalHash:content===null?null:hash(content),patchedHash:hash(resources[file])});
+        }
+      }
+      manifest.version=2;
+      manifest.files.forEach((file,i)=>{file.pendingPatchedHash=hash(patched[i]);});
+      manifest.resources.forEach(file=>{file.pendingPatchedHash=hash(resources[file.path]);});
+      await write(manifestPath,JSON.stringify(manifest,null,2));
       for(let i=0;i<files.length;i++) await write(path.join(root,files[i]),patched[i]);
-      manifest.files.forEach((file,i)=>{file.patchedHash=hash(patched[i]);});
+      for(const file of manifest.resources) {
+        const target=await resourcePath(root,file.path);await fs.mkdir(path.dirname(target),{recursive:true});await write(target,resources[file.path]);
+        file.patchedHash=file.pendingPatchedHash;delete file.pendingPatchedHash;
+      }
+      manifest.files.forEach((file,i)=>{file.patchedHash=hash(patched[i]);delete file.pendingPatchedHash;});
       manifest.restored=false; await write(manifestPath,JSON.stringify(manifest,null,2));
       process.stdout.write(`Integrated skill and member bootstrap; verified backups at ${backup}\n`);
     }
