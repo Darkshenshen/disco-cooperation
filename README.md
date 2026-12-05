@@ -10,7 +10,20 @@ Codex 原生会话侧栏中的多 Agent 协作视图与可校验的协作协议�
 
 它以公开 Swarm 的协作方式为参考：主 agent 协调，成员按明确边界工作、直接中文交流，交付由其他成员独立验收。技能负责指导调用工具，自带状态脚本校验派工、依赖、文件交付和验收，所有历史写在指定工作目录的 `.codex-swarm`，按当前主会话隔离。详细命令随技能一起分发。
 
-已完成且空闲满 1 小时，或可靠宿主指标达到 80% 时，下次派工采用新身份与干净上下文；这是本项目策略。退役为逻辑调度限制，脚本不会后台计时、调用模型、关闭宿主 agent 或自动归档原生聊天。旧 Teammode 入口仍可独立使用，两者不共享注册表或历史；独立 skill 暂不提供可视面板。
+已完成且空闲满 1 小时，或可靠宿主指标达到 80% 时，下次派工采用新身份与干净上下文；这是本项目策略。退役为逻辑调度限制，脚本不会后台计时、调用模型、关闭宿主 agent 或自动归档原生聊天。旧 Teammode 入口仍可独立使用，两者不共享注册表或历史。
+
+### 独立 Codex Swarm UI 1.0.0
+
+现有 Disco 面板也可独立运行：保留大肖像、三行预览与展开全文、低占位团队事件、同会话历史和原生子聊天详情。新面板直接读取 `.codex-swarm`，使用独立 `codex_swarm_*` 工具，不需要 Teammode 技能、注册表或插件。
+
+```powershell
+npm.cmd ci --ignore-scripts --no-fund --no-audit
+npm.cmd run build:swarm-ui
+node --test tests/codex-swarm-ui-package.test.mjs
+./scripts/install-swarm-ui.ps1 -Install -SkipBuild
+```
+
+独立包位于 `dist/swarm-marketplace`；其中安装脚本可从搬移后的目录运行，已有同名技能会先备份。宿主加载新插件后，`$codex-swarm` 在初始化当前团队时调用 `codex_swarm_open` 打开面板。详见[面板接口与行为](skills/codex-swarm/references/panel.md)。本会话记录为已登记通信；详情使用经校验的宿主聊天链接，宿主决定最终显示内容。
 
 ## 1.4.0 更新
 

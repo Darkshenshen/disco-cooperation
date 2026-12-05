@@ -78,12 +78,14 @@ test('dialogue text stays readable over white behind the translucent ink and its
   }
 });
 
-test('dialogue material bytes match the source used for alpha contrast bounds',async()=>{
+test('dialogue material content matches the source used for alpha contrast bounds across Git line endings',async()=>{
   for(const [name,hash] of [
-    ['dialogue-ink.svg','ccd90526866909e6098c24b87f17f813c85d52bbdf8beeb5ddcf183236a5f77e'],
-    ['dialogue-frame.svg','a08c8035d430cdec11ac063fe81f44f97df66491f60113257897f418768f233a'],
+    ['dialogue-ink.svg','f94a62835078eb835013317f4da0f056d5b33c277ec36458fac5dd5c1e719245'],
+    ['dialogue-frame.svg','382cd34f8c51c130bff14785297b40c18b33946b088feb4dbe342d914e13ba2d'],
   ]){
-    const bytes=await readFile(new URL(`../ui/materials/${name}`,import.meta.url));
-    assert.equal(createHash('sha256').update(bytes).digest('hex'),hash,`${name}: reassess alpha bounds after a material change`);
+    const material=await readFile(new URL(`../ui/materials/${name}`,import.meta.url),'utf8');
+    // Git converts CRLF/LF for these text SVGs; their alpha/filter content must
+    // remain exact while checkout-specific line endings are irrelevant.
+    assert.equal(createHash('sha256').update(material.replace(/\r\n/g,'\n')).digest('hex'),hash,`${name}: reassess alpha bounds after a material change`);
   }
 });

@@ -1,8 +1,8 @@
 // Preserve source event semantics: a lifecycle or progress record is not a spoken message.
-export function eventPresentation(event) {
+export function eventPresentation(event, {compactSystemEvents=false}={}) {
   return {
     kind: event.type === 'message' ? 'dialogue' : 'system',
-    layout: event.type==='message'?'dialogue':event.type==='lifecycle'?'hint':event.type==='blocker'?'blocker':'compact',
+    layout: event.type==='message'?'dialogue':compactSystemEvents||event.type==='lifecycle'?'hint':event.type==='blocker'?'blocker':'compact',
     speaker: event.type === 'lifecycle' ? '' : (event.from || event.memberId || ''),
   };
 }

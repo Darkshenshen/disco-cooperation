@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:swarm-ui": "node scripts/build-swarm-ui.mjs",
     "start": "node src/server.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:protocol": "node --test tests/protocol.test.mjs"

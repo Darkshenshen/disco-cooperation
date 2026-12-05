@@ -45,3 +45,4 @@ await writeFile(path.join(marketplace, '.agents/plugins/marketplace.json'), JSON
     policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Developer Tools' }],
 }, null, 2) + '\n');
 console.log(`Built self-contained MCP server, UI, and marketplace: ${marketplace}`);
+await import('./build-swarm-ui.mjs');

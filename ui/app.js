@@ -1,4 +1,5 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
+import { panelConfig, panelToolName } from './panel-config.js';
 import { orderedEvents, filterEvents, replayEvents, decodeToolResult, validateSnapshot } from './graph.js';
 import { portraitFor, ensurePortraits } from './portraits.js';
 import { eventPresentation, lifecycleSummary, createPortraitLoader } from './dialogue.js';
@@ -123,16 +124,17 @@ function mountMessageDisclosure({frame,text,portrait,toggle,event}){
 function renderBoard() {
   for(const cleanup of boardDisclosureCleanups)cleanup();boardDisclosureCleanups=[];
   const root = $('board'); root.replaceChildren();
-  if (!state.snapshot) { root.append(state.error ? empty(state.connected?'无法读取团队记录':'宿主桥不可用',state.connected?'查看上方错误信息。修复记录来源后，点击刷新重试。':'请从 Codex 的 Teammode 原生侧栏重新打开此视图。') : empty(state.connected ? '还没有团队记录' : '等待宿主连接',state.connected ? '在主会话中登记工作目录后，点击刷新即可查看团队。' : '请从 Codex 的 Teammode 原生侧栏打开此视图。')); return; }
+  if (!state.snapshot) { root.append(state.error ? empty(state.connected?'无法读取团队记录':'宿主桥不可用',state.connected?'查看上方错误信息。修复记录来源后，点击刷新重试。':`请从 Codex 的 ${panelConfig.name} 原生侧栏重新打开此视图。`) : empty(state.connected ? '还没有团队记录' : '等待宿主连接',state.connected ? '在主会话中登记工作目录后，点击刷新即可查看团队。' : `请从 Codex 的 ${panelConfig.name} 原生侧栏打开此视图。`)); return; }
   const events = filtered(); root.append(sectionLabel('团队对话',`${events.length} 条记录 · 时间正序`));
   if (!events.length) { root.append(empty(state.snapshot.events.length ? '没有匹配的记录' : '团队尚无事件',state.snapshot.events.length ? '试试其他关键词或切换成员筛选。' : '成员记录进展或消息后，会在这里显示。','☷')); return; }
   const list = node('div','event-list dialogue-list');
   const latestMessageId=events.filter(event=>event.type==='message').at(-1)?.id;
   for (const event of events.slice(-state.limit)) {
-    const presentation=eventPresentation(event);const isDialogue=presentation.kind==='dialogue';
+    const presentation=eventPresentation(event,{compactSystemEvents:state.snapshot.source?.kind==='codex-swarm'});const isDialogue=presentation.kind==='dialogue';
     if(presentation.layout==='hint'){
-      const row=node('div','system-hint'),button=node('button','system-hint-button');button.dataset.focusKey=`event:${event.id}`;button.setAttribute('aria-label',`${lifecycleSummary(event)}，查看原始详情`);
-      button.append(node('span','system-hint-text',`— ${lifecycleSummary(event)} —`),node('time','system-hint-time',time(event.at,true)));button.onclick=()=>eventDetails(event);row.append(button);list.append(row);continue;
+      const summary=event.type==='lifecycle'?lifecycleSummary(event):`${types[event.type]||event.type} · ${lifecycleSummary(event)}`;
+      const row=node('div','system-hint'),button=node('button','system-hint-button');button.dataset.focusKey=`event:${event.id}`;button.setAttribute('aria-label',`${summary}，查看原始详情`);
+      button.append(node('span','system-hint-text',`— ${summary} —`),node('time','system-hint-time',time(event.at,true)));button.onclick=()=>eventDetails(event);row.append(button);list.append(row);continue;
     }
     const row = node('div',`event-row ${isDialogue?`dialogue-turn${event.id===latestMessageId?' is-latest-dialogue':''}`:`system-note compact-note${presentation.layout==='blocker'?' is-blocker':''}`}${takeEntrance(state.enteringEvents,event.id,state.tab==='board')}`); const card = node('article','event-card'); const top = node('div','event-top');
     if(isDialogue){
@@ -186,9 +188,9 @@ function renderViews(){
 function renderOptions(){$('conversation-title').textContent=state.snapshot?`当前对话 · ${state.snapshot.team.name}`:state.scope?'当前对话 · 正在读取团队':'当前对话 · 尚未绑定团队';const member=$('member-filter');member.replaceChildren(new Option('全部成员',''),new Option('主协调者','leader'));for(const m of state.snapshot?.members||[])member.append(new Option(m.name||m.id,m.id));if(state.member && ![...member.options].some(o=>o.value===state.member))state.member='';member.value=state.member;$('team-status').replaceWith(Object.assign(badge(state.snapshot?.team.status),{id:'team-status'}));}
 function setTab(tab,animate=true){const changed=state.tab!==tab;state.tab=tab;for(const button of document.querySelectorAll('[data-tab]')){const selected=button.dataset.tab===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;const panel=$(`panel-${button.dataset.tab}`);panel.hidden=!selected;panel.classList.remove('panel-enter');if(selected&&changed&&animate){void panel.offsetWidth;panel.classList.add('panel-enter');}}$('filters').hidden=tab==='overview';$('search').placeholder=tab==='members'?'搜索成员、职责、发言…':'搜索消息、职责、成员…';renderViews();}
 
-const bridge = new App({name:'Teammode',version:'1.3.4'},{availableDisplayModes:['fullscreen']});
+const bridge = new App({name:panelConfig.name,version:panelConfig.version},{availableDisplayModes:['fullscreen']});
 const memberChat=createMemberChatOpener({
-  resolve:args=>{if(!state.connected)throw new Error('宿主未连接，请重新打开面板后重试');return call('teammode_member_chat',args,25000);},
+  resolve:args=>{if(!state.connected)throw new Error('宿主未连接，请重新打开面板后重试');return call(panelToolName('member_chat'),args,25000);},
   openLink:args=>bridge.openLink(args,{timeout:10000}),
   onChange:updateMemberChatControls,
 });
@@ -209,9 +211,9 @@ async function refresh(){
   const current=()=>generation===state.generation&&state.connected;
   $('refresh').disabled=true;$('app').setAttribute('aria-busy','true');
   try {
-    const list=validateScopedList(await call('teammode_list',{scope}),scope);
+    const list=validateScopedList(await call(panelToolName('list'),{scope}),scope);
     if(!current())return;
-    const snapshot=validateScopedSnapshot(validateSnapshot(await call('teammode_snapshot',{scope})),scope);
+    const snapshot=validateScopedSnapshot(validateSnapshot(await call(panelToolName('snapshot'),{scope})),scope);
     if(!current())return;
     state.teams=list.teams;state.selectedKey=JSON.stringify([scope.conversationId,scope.workspace,scope.teamId]);state.snapshot=snapshot;
     const newEvents=eventTracker.update(state.selectedKey,snapshot.events.map(e=>e.id));state.memberActivityIds=state.tab==='members'?new Set(newEvents):new Set();
@@ -231,7 +233,7 @@ function receiveScope(scope){
   $('refresh').disabled=!state.connected||!state.scope;$('app').setAttribute('aria-busy','false');renderOptions();renderViews();showNotice();showPortraitNotice();
 }
 bridge.onhostcontextchanged=applyContext;
-bridge.onclose=()=>{state.connected=false;receiveScope(null);state.error='宿主连接已关闭，请重新打开 Teammode 侧栏。';$('connection').classList.remove('connected');$('connection-text').textContent='宿主连接已关闭';showNotice();};
+bridge.onclose=()=>{state.connected=false;receiveScope(null);state.error=`宿主连接已关闭，请重新打开 ${panelConfig.name} 侧栏。`;$('connection').classList.remove('connected');$('connection-text').textContent='宿主连接已关闭';showNotice();};
 // SDK-supported tool result notification; register before connect, including early host delivery.
 bridge.ontoolresult=result=>{try{receiveScope(decodeToolResult(result).scope);}catch{receiveScope(null);}if(state.connected&&state.scope)void refresh();};
 bridge.onteardown=async()=>{clearInterval(pollTimer);stopReplay();return {};};

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "codex-swarm-ui",
+  "version": "1.0.0",
+  "description": "Independent Codex Swarm conversation panel with Disco portraits and verified native member chats.",
+  "author": {"name": "Codex Swarm Local"},
+  "keywords": ["codex-swarm", "collaboration", "local"],
+  "extensions": {"com.openai": {"interface": {
+    "displayName": "Codex Swarm",
+    "shortDescription": "独立蜂群的成员对话、任务与原生聊天入口",
+    "longDescription": "读取当前会话的独立 Codex Swarm 状态。保留 Disco 肖像界面、消息展开和原生子聊天详情，不依赖 Teammode。",
+    "developerName": "Codex Swarm Local",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Interactive"],
+    "brandColor": "#B76B35",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.svg"
+  }}}
+}

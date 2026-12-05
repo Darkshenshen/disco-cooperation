@@ -13,7 +13,7 @@ const project=thread=>{
 };
 
 async function confirmCapabilities(executable,args,timeoutMs){
-  const root=await fs.realpath(os.tmpdir()),dir=await fs.mkdtemp(path.join(root,'teammode-chat-schema-'));
+  const root=await fs.realpath(os.tmpdir()),dir=await fs.mkdtemp(path.join(root,'codex-chat-schema-'));
   try{
     await execute(executable,[...args,'app-server','generate-json-schema','--experimental','--out',dir],{timeout:timeoutMs,maxBuffer:1024*1024,windowsHide:true});
     const schema=JSON.parse(await fs.readFile(path.join(dir,'v2/ThreadListParams.json'),'utf8'));
@@ -71,7 +71,7 @@ export function createAppServerMetadataReader({executable=process.env.TEAMMODE_C
     await capabilities;
     const connection=openConnection(executable,executableArgs,{timeoutMs,maxBytes});
     try{
-      await connection.request('initialize',{clientInfo:{name:'teammode-member-chat',version:'1'},capabilities:{experimentalApi:true}});
+      await connection.request('initialize',{clientInfo:{name:'codex-member-chat',version:'1'},capabilities:{experimentalApi:true}});
       connection.notify('initialized');
       const result=await connection.request('thread/read',{threadId:conversationId,includeTurns:false});
       if(result?.thread?.id!==conversationId)throw error('无法确认当前父对话。');

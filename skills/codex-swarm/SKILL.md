@@ -7,6 +7,8 @@ description: Use when the user requests codex-swarm, 独立蜂群, Swarm 式多�
 
 用中文协调当前会话内的原生 Codex agents。此技能独立运行，只需 Node.js 24+ 和宿主原生协作工具；整目录复制即可使用，不加载 Teammode 技能、插件、注册表或面板。
 
+已安装独立 **Codex Swarm UI** 时，协调者在 init 成功后发现并调用 `codex_swarm_open`，传入返回的 workspace/conversationId/teamId，打开当前会话面板；成员不各自开面板。相关安装与详情跳转见[独立面板](references/panel.md)。工具暂不可用时保留状态并继续可做的协作，明确说明面板未打开，不用 Teammode 入口代替。
+
 借鉴公开 Swarm 的角色分工、共同目标和协调方式，属于本技能自己的实现，不声称复刻其内部实现。完成后空闲一小时／可靠上下文占用达 80% 是用户指定的换代策略，并非原版默认。来源见[边界与恢复](references/recovery.md)。
 
 收到含 `memberId/taskId/dispatchId/scope` 的成员任务包时，进入成员模式：沿用协调者给出的 scope，读取公共简报并执行已登记任务，不重新 init、不用自己的子聊天标识替换 conversationId，也不自动扩编。下面的启动与派工步骤由当前团队协调者执行；成员使用通信和提交步骤。

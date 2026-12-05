@@ -33,9 +33,19 @@ export async function digestFile(root,name) {
   return {path:relative(name),sha256:createHash('sha256').update(data).digest('hex'),size:data.length};
 }
 export const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+async function replaceAtomically(from,to) {
+  // Windows readers can briefly deny replacing an open destination. Retry the
+  // same rename while holding the writer lock; never remove the old state.
+  for(let attempt=0;;attempt++){
+    try{return await fs.rename(from,to);}catch(error){
+      if(!['EPERM','EACCES','EBUSY'].includes(error.code)||attempt>=5)throw error;
+      await new Promise(resolve=>setTimeout(resolve,20*(attempt+1)));
+    }
+  }
+}
 export async function atomic(file,value) {
   const temp=`${file}.${randomUUID()}.tmp`;let handle;
-  try{handle=await fs.open(temp,'wx',0o600);await handle.writeFile(`${JSON.stringify(value,null,2)}\n`);await handle.sync();await handle.close();handle=null;await fs.rename(temp,file);}
+  try{handle=await fs.open(temp,'wx',0o600);await handle.writeFile(`${JSON.stringify(value,null,2)}\n`);await handle.sync();await handle.close();handle=null;await replaceAtomically(temp,file);}
   finally{if(handle)await handle.close();await fs.rm(temp,{force:true});}
 }
 export async function locked(root,lock,fn) {

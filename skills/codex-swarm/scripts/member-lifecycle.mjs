@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createStore } from './session.mjs';
+import { atomic } from './swarm-files.mjs';
 
 export const IDLE_LIMIT_MS=60*60*1000;
 export const CONTEXT_LIMIT_RATIO=0.8;
@@ -22,13 +23,6 @@ async function bounded(root,target,{optional=false,directory=false}={}) {
     if(current===target&&!(directory?stat.isDirectory():stat.isFile()))fail('路径类型不正确');
   }
   return true;
-}
-async function atomic(file,value) {
-  const temporary=`${file}.${randomUUID()}.tmp`;let handle;
-  try {
-    handle=await fs.open(temporary,'wx',0o600);await handle.writeFile(`${JSON.stringify(value,null,2)}\n`);await handle.sync();await handle.close();handle=null;
-    await fs.rename(temporary,file);
-  }finally{if(handle)await handle.close();await fs.rm(temporary,{force:true});}
 }
 async function locked(root,dir,lockName,fn) {
   const lock=path.join(dir,lockName),deadline=Date.now()+10000;

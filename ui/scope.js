@@ -1,4 +1,5 @@
-export const missingScopeMessage='当前对话尚未绑定团队，请在本对话中启动或重新打开 Teammode。';
+import { panelConfig } from './panel-config.js';
+export const missingScopeMessage=`当前对话尚未绑定团队，请在本对话中启动或重新打开 ${panelConfig.name}。`;
 
 export function validPanelScope(scope) {
   return !!scope && ['workspace','teamId','conversationId','token'].every(key=>typeof scope[key]==='string' && scope[key].length>0);
