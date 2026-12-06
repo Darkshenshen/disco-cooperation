@@ -1,4 +1,4 @@
 interface:
-  display_name: "Disco Cooperation"
-  short_description: "独立蜂群协作，中文分工交流、会话隔离、交付验收和成员生命周期管理"
-  default_prompt: "使用 $codex-swarm 在当前会话独立组织中文蜂群协作，按明确分工、依赖和验收条件完成任务。"
+  display_name: "Codex Swarm（兼容入口）"
+  short_description: "旧调用名兼容入口，沿用 Disco Cooperation 的中文协作与会话状态"
+  default_prompt: "使用 $codex-swarm 兼容入口，按 disco-cooperation 技能继续当前会话的协作任务。"

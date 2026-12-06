@@ -21,7 +21,7 @@ open 只读取并校验已有会话绑定，不初始化、导入或重新绑定
 
 ## 安装与故障
 
-独立发行包包含本技能、原画与许可、已打包服务器、内嵌HTML和 `install-swarm-ui.ps1`。保留解压目录，执行 `./install-swarm-ui.ps1 -Install -SkipBuild` 安装本地市场 `codex-swarm-local` 与插件 `codex-swarm-ui`。已有同名技能先备份后更新；不覆盖或卸载 Teammode。
+独立发行包包含 `disco-cooperation` 主技能、`codex-swarm` 兼容入口、原画与许可、已打包服务器、内嵌 HTML 和安装脚本。保留解压目录，执行 `./install-swarm-ui.ps1 -Install -SkipBuild` 安装面板及两个技能入口。使用 `$disco-cooperation` 发起协作，旧 `$codex-swarm` 读取同一主技能。已有两个技能目录先备份后替换，不复制或迁移工作区的聊天状态；不覆盖或卸载 Teammode。技术标识 `codex-swarm-local`、`codex-swarm-ui` 和 `codex_swarm_*` 保持兼容。
 
 安装完成不等于当前宿主已加载新工具。若 `codex_swarm_open` 不在可用工具中，刷新插件或重新打开聊天后重试；不要宣称已经展示。UI断线、scope过期或写入期间读取冲突时可重试打开/刷新，不删除状态。
 

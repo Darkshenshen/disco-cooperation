@@ -7,7 +7,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const exec = promisify(execFile);
-const source = fileURLToPath(new URL('../skills/codex-swarm/scripts/', import.meta.url));
+const source = fileURLToPath(new URL('../skills/disco-cooperation/scripts/', import.meta.url));
 
 async function fixture(t) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'codex-swarm-runtime-')));

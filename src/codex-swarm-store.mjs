@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createStore as createSessionStore } from '../skills/codex-swarm/scripts/session.mjs';
-import { bounded, fail, object, text, id, inside, relative } from '../skills/codex-swarm/scripts/swarm-files.mjs';
+import { createStore as createSessionStore } from '../skills/disco-cooperation/scripts/session.mjs';
+import { bounded, fail, object, text, id, inside, relative } from '../skills/disco-cooperation/scripts/swarm-files.mjs';
 
 const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
 const unique = values => Array.isArray(values) && new Set(values).size === values.length;

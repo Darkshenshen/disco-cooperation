@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';
-import {createSwarmRuntime} from '../skills/codex-swarm/scripts/runtime.mjs';
+import {createSwarmRuntime} from '../skills/disco-cooperation/scripts/runtime.mjs';
 import {createCodexSwarmStore} from '../src/codex-swarm-store.mjs';
 
 test('multi-generation panel polling does not interrupt message or lifecycle atomic writes',async t=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';
-import {atomic} from '../skills/codex-swarm/scripts/swarm-files.mjs';
-import {createSwarmRuntime} from '../skills/codex-swarm/scripts/runtime.mjs';
+import {atomic} from '../skills/disco-cooperation/scripts/swarm-files.mjs';
+import {createSwarmRuntime} from '../skills/disco-cooperation/scripts/runtime.mjs';
 async function fixture(t){const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'swarm-atomic-')));t.after(()=>fs.rm(root,{recursive:true,force:true}));return root;}
 test('atomic replacement retries transient reader sharing failures without deleting the old destination',async t=>{
  const root=await fixture(t),file=path.join(root,'state.json');await fs.writeFile(file,'old');const rename=fs.rename;let calls=0;

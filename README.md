@@ -1,18 +1,26 @@
 # Disco Cooperation
 
-独立的 Codex 多智能体协作工具，配合《极乐迪斯科》风格的原生侧栏。项目版本 **1.0.1**。
+独立的 Codex 多智能体协作工具，配合《极乐迪斯科》风格的原生侧栏。项目版本 **1.0.2**。
 
 技能指导主 agent 分工与协调，状态脚本校验任务、交付和退役，面板呈现本会话内的成员对话。**不依赖 Teammode 运行**；另提供可选 [Teammode 兼容适配](docs/teammode-compatibility.md)。本项目不是 Teammode 或游戏的官方产品。
 
 ## 独立使用
 
-将整个 [`skills/codex-swarm`](skills/codex-swarm/SKILL.md) 目录复制到 `~/.codex/skills/codex-swarm`，重新发现技能后使用：
+主技能为 [`disco-cooperation`](skills/disco-cooperation/SKILL.md)。在仓库根目录安装技能及旧名称兼容入口（无需安装面板或 npm 依赖）：
 
-```text
-$codex-swarm 你的任务
+```powershell
+node scripts/install-cooperation-skills.mjs
 ```
 
-`codex-swarm` 是保留的兼容调用名；现有 `.codex-swarm` 会话历史和 `codex_swarm_*` 接口继续有效，无需迁移。项目和面板统一显示为 Disco Cooperation。
+默认安装到 `CODEX_HOME/skills`，未设置 `CODEX_HOME` 时使用 `~/.codex/skills`。安装器先备份已有的两个技能，再替换；输出中包含备份路径。重新发现技能后使用：
+
+```text
+$disco-cooperation 你的任务
+```
+
+`$codex-swarm` 保留为兼容入口，读取同一主技能；旧脚本路径转发到同一实现。现有 `.codex-swarm` 会话历史和 `codex_swarm_*` 面板接口继续有效，无需迁移。切换入口继续当前会话，不另建一套历史。
+
+手动安装时，复制整个 `skills/disco-cooperation` 到 `~/.codex/skills/disco-cooperation` 即可独立使用；若需兼容旧调用，再将 `skills/codex-swarm` 复制到其相邻目录。兼容入口依赖主技能，不能仅复制旧目录。升级推荐使用上述安装器，以备份旧文件并清理过时的技能副本。
 
 技能只需要 Node.js 24+ 和宿主原生多 agent 工具；无需模型 API Key，也可不安装面板单独使用。
 
@@ -31,13 +39,13 @@ node --test tests/codex-swarm-ui-package.test.mjs
 ./scripts/install-swarm-ui.ps1 -Install -SkipBuild
 ```
 
-独立安装包在 `dist/swarm-marketplace`。安装会备份已有技能；插件标识 `codex-swarm-ui@codex-swarm-local` 保持兼容。若当前聊天未加载新工具，可在宿主设置中重新启用本插件。详见 [面板接口](skills/codex-swarm/references/panel.md) 与 [原生验收记录](docs/codex-swarm-ui-acceptance.md)。
+独立安装包在 `dist/swarm-marketplace`，可整体搬移；在包根目录执行 `./install-swarm-ui.ps1 -Install -SkipBuild`。它会安装面板、`disco-cooperation` 主技能与 `codex-swarm` 兼容入口，并备份已有技能。插件标识 `codex-swarm-ui@codex-swarm-local` 保持兼容。若当前聊天未加载新工具，可在宿主设置中重新启用本插件。详见 [面板接口](skills/disco-cooperation/references/panel.md) 与 [原生验收记录](docs/codex-swarm-ui-acceptance.md)。
 
 ## 协作和生命周期
 
 主 agent 协调目标与依赖，成员按唯一负责人和明确写入范围执行，交付由其他成员独立验收。完成且空闲满一小时，或宿主可靠上下文用量达 80%，在下一次派工时换用新身份和精简交接。没有可靠上下文指标时记为 unknown。
 
-退役是逻辑调度规则，不代表自动关闭原生 agent、释放槽位或归档聊天；没有后台计时器。原生聊天展示的历史和过程内容由宿主控制。详见 [独立技能](skills/codex-swarm/SKILL.md)。
+退役是逻辑调度规则，不代表自动关闭原生 agent、释放槽位或归档聊天；没有后台计时器。原生聊天展示的历史和过程内容由宿主控制。详见 [独立技能](skills/disco-cooperation/SKILL.md)。
 
 ## 开发与兼容
 

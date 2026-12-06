@@ -14,7 +14,7 @@ test('standalone UI package runs outside repo with its own skill and no Teammode
  const plugin=path.join(scratch,'plugin'),workspace=path.join(scratch,'workspace'),home=path.join(scratch,'empty-home');
  await fs.cp(path.join(root,'dist/swarm-marketplace/plugins/codex-swarm-ui'),plugin,{recursive:true});
  await fs.mkdir(workspace);await fs.mkdir(home);
- const {createSwarmRuntime}=await import(pathToFileURL(path.join(plugin,'resources/codex-swarm/scripts/runtime.mjs')));
+ const {createSwarmRuntime}=await import(pathToFileURL(path.join(plugin,'resources/disco-cooperation/scripts/runtime.mjs')));
  const runtime=createSwarmRuntime();
  const boot=await runtime.run('init',{workspace,conversationId:'11111111-1111-4111-8111-111111111111',actorId:'leader',goal:'独立面板隔离测试'});
  const scope=boot.scope;
@@ -24,7 +24,7 @@ test('standalone UI package runs outside repo with its own skill and no Teammode
  await runtime.run('init',{workspace,conversationId:'22222222-2222-4222-8222-222222222222',actorId:'leader',goal:'其他会话绝不展示'});
  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(CODEX|TEAMMODE|OMO|NODE_PATH|NODE_OPTIONS)/i.test(key)));
  Object.assign(env,{HOME:home,USERPROFILE:home,CODEX_HOME:home,TEAMMODE_UI_REGISTRY:path.join(scratch,'forbidden-registry.json')});
- client=new Client({name:'independent-ui-package-test',version:'1.0.1'});
+ client=new Client({name:'independent-ui-package-test',version:'1.0.2'});
  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/server.mjs')],cwd:home,env,stderr:'pipe'}));
  assert.equal(client.getServerVersion().name,'codex-swarm-ui');
  const tools=(await client.listTools()).tools;
