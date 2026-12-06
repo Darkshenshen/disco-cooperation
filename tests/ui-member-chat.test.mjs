@@ -1,10 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import vm from 'node:vm';
 import {createMemberChatOpener} from '../ui/member-chat.js';
 const scope={workspace:'C:/qa',teamId:'team-a',conversationId:'chat-a',token:'token-a'};
 const threadId='019a1234-1234-7123-8123-123456789abc';
 const response={conversationId:'chat-a',teamId:'team-a',memberId:'B',threadId,url:`codex://threads/${threadId}`};
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+test('detail control reserves retry wording for actual errors, not accepted host requests',async()=>{
+ const source=await fs.readFile(new URL('../ui/app.js',import.meta.url),'utf8');
+ const render=source.slice(source.indexOf('function updateMemberChatControls()'),source.indexOf('\nfunction bindMemberChat('));
+ const button={dataset:{chatMember:'B',chatLabel:'true'},setAttribute(){},textContent:''};
+ let status={status:'idle',busy:false,message:''};
+ const context={document:{querySelectorAll:selector=>selector==='[data-chat-member]'?[button]:[]},memberChat:{status:()=>status}};
+ vm.createContext(context);vm.runInContext(render,context);
+ for(const [value,busy,label] of [['idle',false,'查看详情'],['opening',true,'正在打开…'],['requested',false,'查看详情'],['error',false,'重试打开']]){
+  status={status:value,busy};vm.runInContext('updateMemberChatControls()',context);assert.equal(button.textContent,label,value);
+ }
+});
 function create(options){const opener=createMemberChatOpener(options);opener.setScope(scope);return opener;}
 test('UI resolves only the clicked member in the current scope then requests the verified native URL',async()=>{
  const calls=[];const opener=create({resolve:async args=>{calls.push(args);return response;},openLink:async args=>{calls.push(args);return {};}});

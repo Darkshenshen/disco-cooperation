@@ -24,7 +24,7 @@ test('standalone UI package runs outside repo with its own skill and no Teammode
  await runtime.run('init',{workspace,conversationId:'22222222-2222-4222-8222-222222222222',actorId:'leader',goal:'其他会话绝不展示'});
  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(CODEX|TEAMMODE|OMO|NODE_PATH|NODE_OPTIONS)/i.test(key)));
  Object.assign(env,{HOME:home,USERPROFILE:home,CODEX_HOME:home,TEAMMODE_UI_REGISTRY:path.join(scratch,'forbidden-registry.json')});
- client=new Client({name:'independent-ui-package-test',version:'1.0.0'});
+ client=new Client({name:'independent-ui-package-test',version:'1.0.1'});
  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/server.mjs')],cwd:home,env,stderr:'pipe'}));
  assert.equal(client.getServerVersion().name,'codex-swarm-ui');
  const tools=(await client.listTools()).tools;
@@ -38,7 +38,7 @@ test('standalone UI package runs outside repo with its own skill and no Teammode
  assert.ok(!JSON.stringify(snapshot).includes('其他会话绝不展示'));
  assert.equal((await client.callTool({name:'codex_swarm_snapshot',arguments:{scope:{...panelScope,conversationId:'22222222-2222-4222-8222-222222222222'}}})).isError,true);
  const resource=await client.readResource({uri:'ui://codex-swarm/sidebar.html'});
- assert.match(resource.contents[0].text,/<h1>Codex Swarm<\/h1>/);
+ assert.match(resource.contents[0].text,/<h1>Disco Cooperation<\/h1>/);
  assert.match(resource.contents[0].text,/__PANEL_CONFIG__/);
  const portrait=await client.callTool({name:'codex_swarm_portraits',arguments:{ids:['logic']}});
  assert.ok(!portrait.isError,JSON.stringify(portrait));

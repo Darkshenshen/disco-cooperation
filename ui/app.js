@@ -46,7 +46,7 @@ function updateMemberChatControls(){
   for(const button of document.querySelectorAll('[data-chat-member]')){
     const status=memberChat.status(button.dataset.chatMember);
     button.setAttribute('aria-busy',String(status.busy));button.setAttribute('aria-disabled',String(status.busy));
-    if(button.dataset.chatLabel==='true')button.textContent=status.busy?'正在打开…':status.status==='error'||status.status==='requested'?'重试打开':'查看详情';
+    if(button.dataset.chatLabel==='true')button.textContent=status.busy?'正在打开…':status.status==='error'?'重试打开':'查看详情';
   }
   for(const note of document.querySelectorAll('[data-chat-status]')){
     const status=memberChat.status(note.dataset.chatStatus);note.textContent=status.message;note.hidden=!status.message||memberChatFeedback.get(note.dataset.chatStatus)!==note.dataset.chatOwner;note.classList.toggle('is-error',status.status==='error');

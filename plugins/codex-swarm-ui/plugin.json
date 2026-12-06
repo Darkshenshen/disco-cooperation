@@ -1,19 +1,32 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "codex-swarm-ui",
-  "version": "1.0.0",
-  "description": "Independent Codex Swarm conversation panel with Disco portraits and verified native member chats.",
-  "author": {"name": "Codex Swarm Local"},
-  "keywords": ["codex-swarm", "collaboration", "local"],
-  "extensions": {"com.openai": {"interface": {
-    "displayName": "Codex Swarm",
-    "shortDescription": "独立蜂群的成员对话、任务与原生聊天入口",
-    "longDescription": "读取当前会话的独立 Codex Swarm 状态。保留 Disco 肖像界面、消息展开和原生子聊天详情，不依赖 Teammode。",
-    "developerName": "Codex Swarm Local",
-    "category": "Developer Tools",
-    "capabilities": ["Read", "Interactive"],
-    "brandColor": "#B76B35",
-    "composerIcon": "./assets/icon.svg",
-    "logo": "./assets/icon.svg"
-  }}}
+  "version": "1.0.1",
+  "description": "Disco Cooperation: independent Codex multi-agent collaboration with a Disco Elysium inspired UI. Optional Teammode adapter.",
+  "author": {
+    "name": "Disco Cooperation"
+  },
+  "keywords": [
+    "codex-swarm",
+    "collaboration",
+    "local"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Disco Cooperation",
+        "shortDescription": "独立多智能体协作 · Disco 风格对话与原生子聊天",
+        "longDescription": "直接连接独立 codex-swarm 的成员、中文对话和会话历史，不依赖 Teammode；仓库另提供可选 Teammode 适配。",
+        "developerName": "Disco Cooperation",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Interactive"
+        ],
+        "brandColor": "#B76B35",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      }
+    }
+  }
 }

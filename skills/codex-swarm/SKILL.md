@@ -1,13 +1,13 @@
 ---
 name: codex-swarm
-description: Use when the user requests codex-swarm, 独立蜂群, Swarm 式多智能体协作, or wants to inspect or continue an existing Codex Swarm in the current chat.
+description: Use when the user requests disco-cooperation, Disco Cooperation, codex-swarm, 独立蜂群, Swarm 式多智能体协作, or wants to inspect or continue an existing Codex Swarm in the current chat.
 ---
 
-# Codex Swarm
+# Disco Cooperation
 
-用中文协调当前会话内的原生 Codex agents。此技能独立运行，只需 Node.js 24+ 和宿主原生协作工具；整目录复制即可使用，不加载 Teammode 技能、插件、注册表或面板。
+Disco Cooperation 的独立协调技能，兼容调用名 `$codex-swarm`。用中文协调当前会话内的原生 Codex agents。此技能独立运行，只需 Node.js 24+ 和宿主原生协作工具；整目录复制即可使用，不加载 Teammode 技能、插件、注册表或面板。
 
-已安装独立 **Codex Swarm UI** 时，协调者在 init 成功后发现并调用 `codex_swarm_open`，传入返回的 workspace/conversationId/teamId，打开当前会话面板；成员不各自开面板。相关安装与详情跳转见[独立面板](references/panel.md)。工具暂不可用时保留状态并继续可做的协作，明确说明面板未打开，不用 Teammode 入口代替。
+已安装独立 **Disco Cooperation** 时，协调者在 init 成功后发现并调用 `codex_swarm_open`，传入返回的 workspace/conversationId/teamId，打开当前会话面板；成员不各自开面板。相关安装与详情跳转见[独立面板](references/panel.md)。工具暂不可用时保留状态并继续可做的协作，明确说明面板未打开，不用 Teammode 入口代替。
 
 借鉴公开 Swarm 的角色分工、共同目标和协调方式，属于本技能自己的实现，不声称复刻其内部实现。完成后空闲一小时／可靠上下文占用达 80% 是用户指定的换代策略，并非原版默认。来源见[边界与恢复](references/recovery.md)。
 

@@ -1,4 +1,4 @@
-# 独立 Codex Swarm 面板
+# 独立 Disco Cooperation 面板
 
 本技能可配合独立 `codex-swarm-ui` MCP App，在 Codex 原生会话侧栏显示既有 Disco UI。运行不需要 Teammode 技能、插件、注册表或 `.omo` 历史。CLI 仍可在没有面板的环境单独使用。
 

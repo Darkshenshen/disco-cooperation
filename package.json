@@ -1,18 +1,19 @@
 {
-  "name": "teammode-ui",
-  "version": "1.4.0",
+  "name": "disco-cooperation",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "Native Codex conversation panel for explicitly registered Teammode workspaces",
+  "description": "Independent Codex multi-agent collaboration with a Disco Elysium inspired UI and optional Teammode adapter",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:swarm-ui": "node scripts/build-swarm-ui.mjs",
-    "start": "node src/server.mjs",
+    "start": "node src/codex-swarm-server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:protocol": "node --test tests/protocol.test.mjs"
+    "test:protocol": "node --test tests/protocol.test.mjs",
+    "start:teammode": "node src/server.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

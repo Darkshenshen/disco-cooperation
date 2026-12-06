@@ -28,7 +28,7 @@ export function createMemberChatOpener({resolve,openLink,onChange=()=>{}}){
           const result=await openLink({url:target.url});
           if(!current())return {status:'stale'};
           if(result?.isError)throw new Error('宿主未接受聊天链接，请重试或查看本会话记录');
-          return update(memberId,'requested','已请求宿主打开聊天；若未跳转，可重试或查看本会话记录。');
+          return update(memberId,'requested','已请求宿主打开对应聊天。');
         }catch(error){
           if(!current())return {status:'stale'};
           return update(memberId,'error',`无法打开真实聊天：${error?.message||'请求失败，请重试。'}`);

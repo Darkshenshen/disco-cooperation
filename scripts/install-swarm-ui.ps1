@@ -4,7 +4,7 @@ $isPackaged=Test-Path -LiteralPath (Join-Path $PSScriptRoot '.agents/plugins/mar
 $sourceRoot=Split-Path -Parent $PSScriptRoot
 $marketplaceRoot=if($isPackaged){$PSScriptRoot}else{Join-Path $sourceRoot 'dist/swarm-marketplace'}
 $nodeCommand=(Get-Command node -ErrorAction Stop).Source
-if([int]((& $nodeCommand --version).TrimStart('v').Split('.')[0]) -lt 24){throw 'Codex Swarm requires Node.js 24 or newer.'}
+if([int]((& $nodeCommand --version).TrimStart('v').Split('.')[0]) -lt 24){throw 'Disco Cooperation requires Node.js 24 or newer.'}
 if(-not $isPackaged -and -not $SkipBuild){
  Push-Location -LiteralPath $sourceRoot
  try{
@@ -24,9 +24,9 @@ Write-Output "Prepared independent marketplace: $marketplaceRoot"
 if(-not $Install){Write-Output 'Run with -Install -SkipBuild to install this package.';return}
 $codexCommand=(Get-Command codex -ErrorAction Stop).Source
 & $codexCommand plugin marketplace add $marketplaceRoot --json
-if($LASTEXITCODE -ne 0){throw 'Could not register Codex Swarm marketplace'}
+if($LASTEXITCODE -ne 0){throw 'Could not register Disco Cooperation marketplace'}
 & $codexCommand plugin add 'codex-swarm-ui@codex-swarm-local' --json
-if($LASTEXITCODE -ne 0){throw 'Could not install Codex Swarm UI'}
+if($LASTEXITCODE -ne 0){throw 'Could not install Disco Cooperation UI'}
 $codexRoot=if($env:CODEX_HOME){$env:CODEX_HOME}else{Join-Path ([Environment]::GetFolderPath('UserProfile')) '.codex'}
 $skillTarget=Join-Path $codexRoot 'skills/codex-swarm'
 if(Test-Path -LiteralPath $skillTarget){
@@ -37,5 +37,5 @@ if(Test-Path -LiteralPath $skillTarget){
 }
 New-Item -ItemType Directory -Path $skillTarget -Force | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $pluginRoot 'resources/codex-swarm') | Copy-Item -Destination $skillTarget -Recurse -Force
-Write-Output 'Codex Swarm skill and UI installed. If the new tools are not visible in the current host session, refresh plugins or reopen the chat.'
+Write-Output 'Disco Cooperation skill and UI installed. If the new tools are not visible in the current host session, refresh plugins or reopen the chat.'
 Write-Output 'Installation alone does not prove native rendering or navigation; verify those in the desktop host.'
