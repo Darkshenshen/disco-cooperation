@@ -10,7 +10,7 @@ const [js,css,template]=await Promise.all([
  build({absWorkingDir:root,entryPoints:['ui/style.css'],bundle:true,minify:true,write:false,loader:{'.svg':'dataurl'},legalComments:'inline'}),
  readFile(path.join(root,'ui/index.html'),'utf8')
 ]);
-const config={name:'Disco Cooperation',toolPrefix:'codex_swarm',version:'1.0.2'};
+const config={name:'Disco Cooperation',toolPrefix:'codex_swarm',version:'1.0.3'};
 const scriptPattern=/<script\b[^>]*\bsrc=["'](?:\.\/)?app\.js["'][^>]*>\s*<\/script>/i;
 const stylePattern=/<link\b[^>]*\bhref=["'](?:\.\/)?style\.css["'][^>]*>/i;
 if(!scriptPattern.test(template)||!stylePattern.test(template))throw new Error('UI template entrypoints not found');
