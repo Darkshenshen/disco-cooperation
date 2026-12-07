@@ -26,7 +26,7 @@
     <div id="portrait-notice" class="portrait-notice" role="status" hidden><span id="portrait-error"></span><button id="retry-portraits" class="text-button">重试头像</button></div>
     <main>
       <section id="panel-overview" class="panel" role="tabpanel" aria-labelledby="tab-overview"><div id="overview"></div></section>
-      <section id="panel-board" class="panel" role="tabpanel" aria-labelledby="tab-board" hidden><div id="board"></div></section>
+      <section id="panel-board" class="panel" role="tabpanel" aria-labelledby="tab-board" hidden><div class="scene-toolbar"><label for="scene-select">场景</label><select id="scene-select" aria-label="选择场景" disabled><option value="auto">跟随主题</option><option value="street">马丁内斯</option><option value="coast">海岸浮冰</option><option value="rooftops">港口高处</option><option value="interior">废弃室内</option></select></div><div id="board"></div></section>
       <section id="panel-members" class="panel" role="tabpanel" aria-labelledby="tab-members" hidden><div id="members"></div></section>
       <section id="panel-graph" class="panel" role="tabpanel" aria-labelledby="tab-graph" hidden>
         <div class="replay-head"><div><h2>通信关系</h2><p id="graph-description">定向消息 · 按记录回放</p></div><button id="live" class="pill active">最新记录</button></div>

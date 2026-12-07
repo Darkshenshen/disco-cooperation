@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import {eventPresentation,lifecycleSummary} from '../ui/dialogue.js';
+import {createTranscriptScroll} from '../ui/dialogue-scene.js';
 
 const protocolTypes=['assignment','progress','verification','status','lifecycle','blocker'];
 const events=protocolTypes.map((type,index)=>Object.freeze({id:`event-${index}`,type,from:'A',to:[],text:`原始 ${type}\n第二行完整内容`,at:'2026-12-05T00:00:00Z',seq:index}));
@@ -37,7 +38,7 @@ async function render(kind){
   const message=Object.freeze({id:'message',type:'message',from:'B',to:['A'],text:'保留消息全文。'.repeat(100),at:'2026-12-05T00:00:00Z'});
   const snapshot={source:{kind},events:[...events,message]},root=new Element('div'),opened=[];
   const node=(tag,className,text)=>new Element(tag,className,text);
-  const context={state:{snapshot,tab:'board',limit:100,enteringEvents:new Set()},boardDisclosureCleanups:[],nextMessageId:0,
+  const context={state:{snapshot,tab:'board',limit:100,enteringEvents:new Set()},transcriptScroll:createTranscriptScroll(),boardDisclosureCleanups:[],nextMessageId:0,
     $:()=>root,node,filtered:()=>snapshot.events,sectionLabel:(left,right)=>node('div','label',left+right),eventPresentation,lifecycleSummary,
     time:()=> '00:00',eventDetails:event=>opened.push(event),takeEntrance:()=>'',name:id=>id,types:{assignment:'分派',progress:'进展',verification:'验证',status:'状态',lifecycle:'团队事件',blocker:'阻塞'},
     bindMemberChat:()=>node('span'),memberRecordButton:()=>node('button'),avatar:()=>node('span','avatar skill-portrait'),queueMicrotask:()=>{},
@@ -57,6 +58,10 @@ test('Swarm board renders one-line clickable hints while messages retain portrai
   assert.equal(elements.filter(el=>el.className==='message-toggle text-button').length,1);
   assert.ok(elements.some(el=>el.className==='event-text'&&el.textContent.includes(message.text)));
   assert.equal(snapshot.events[0].type,'assignment');
+  const stage=elements.find(el=>el.className==='dialogue-stage');
+  assert.deepEqual(stage.children.map(el=>el.className),['dialogue-surface','dialogue-scroll','jump-latest']);
+  const scroll=stage.children[1];assert.equal(scroll.attributes['aria-label'],'成员对话记录');
+  assert.ok(scroll.children.some(el=>el.className==='event-list dialogue-list'),'only transcript is inside scrolling region');
 });
 
 test('legacy board keeps its existing default layout when the source is not Codex Swarm',async()=>{

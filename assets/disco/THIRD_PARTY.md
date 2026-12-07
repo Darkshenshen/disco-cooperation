@@ -23,13 +23,16 @@
 
 技能：用户提供的 Imgur 相册，署名 Aleksander Rostov。24 张 PNG 原始尺寸 720×1000；[技能 manifest](skills/manifest.json) 保存原 URL、属性、名称、SHA256 和获取日期。原件不重绘、不放大、不改变版权归属。
 
-按用户补充要求，本次另采用1.0.3来源包的两张官方 Steam 场景取景：`street`（暖灰街景）与`coast`（冷绿海岸）。它们是内嵌原始 JPEG 的 SVG，属于游戏第三方图像，**不适用 MIT**；没有核实通用商用或再分发许可。选中项的官方页面、下载URL、原图尺寸与哈希、裁切坐标及权利声明保存在[背景来源清单](backgrounds/manifest.json)。不把这些游戏像素当作本项目原创素材。
+按用户补充要求，本次另采用1.0.3来源包的四张官方 Steam 场景取景：`street`（暖灰街景）、`coast`（冷绿海岸）、`rooftops`（港口高处）与`interior`（废弃室内）。它们是内嵌原始 JPEG 的 SVG，属于游戏第三方图像，**不适用 MIT**；没有核实通用商用或再分发许可。选中项的官方页面、下载URL、原图尺寸与哈希、裁切坐标及权利声明保存在[背景来源清单](backgrounds/manifest.json)。不把这些游戏像素当作本项目原创素材。
 
 | 项目源文件 | SVG字节 | SHA256 |
 |---|---:|---|
 | ui/backgrounds/street.svg | 518710 | 692b5dacde1dfc538d8dca1d4acdb51fbc56d0bf05707b6bf682687ef6b7cb3b |
 | ui/backgrounds/coast.svg | 672695 | e1c688ac8f3658ee71e4aa7e5220a958fc647f8045bf6cedd89aac569c35490d |
 
-SVG逐字节复制自来源包；仅来源包已有的viewBox取景，不修改、重绘、扩图或重新编码内嵌JPEG。背景清单的`file`相对于该清单指向项目源文件；`upstream_source_file`保留原包来源位置，并非运行时依赖。原始JPEG完整内嵌，不另存重复文件。发布构建把SVG离线内联到`dist/teammode.html`，无需访问来源站点。侧栏文案仍是业务记录，QA构造样例有明确标记，均不宣称为游戏原台词。
+| ui/backgrounds/rooftops.svg | 777522 | 8ef6e1177582dbe88f8586372fb4ec0818fd4974a95a3dd5530b74b69b74bc2e |
+| ui/backgrounds/interior.svg | 326135 | bf8c91388a4e501ebfae6d2c20a33a83c5b76d9fc5e54e95d13cf2f9ea1582a2 |
+
+SVG逐字节复制自来源包；仅来源包已有的viewBox取景，不修改、重绘、扩图或重新编码内嵌JPEG。背景清单的`file`相对于该清单指向项目源文件；`upstream_source_file`保留原包来源位置，并非运行时依赖。原始JPEG完整内嵌，不另存重复文件。发布构建把SVG离线内联到独立面板 HTML 与兼容包 HTML，无需访问来源站点。侧栏文案仍是业务记录，QA构造样例有明确标记，均不宣称为游戏原台词。
 
 本项目与ZA/UM及游戏开发者没有隶属、合作或官方背书关系。

@@ -9,12 +9,15 @@ import { renderSwarmGraph } from './swarm-graph.js';
 import { createDisclosureState, animateDisclosure, cancelDisclosure } from './disclosure.js';
 import { createMemberHistoryView } from './member-history.js';
 import { createMemberChatOpener } from './member-chat.js';
+import { createScenePreferences, createTranscriptScroll } from './dialogue-scene.js';
 import { applyPanelScope, validPanelScope, validateScopedList, validateScopedSnapshot, missingScopeMessage } from './scope.js';
 
 const $ = id => document.getElementById(id);
-const state = { teams: [], snapshot: null, tab: 'overview', query: '', member: '', connected: false, loading: false, live: true, cursor: 0, limit: 100, error: '', portraitError: '', warnings: [], lastRefresh: null, generation: 0, selectedKey: '', playTimer: null, expandedStreams:new Set(), progressExpanded:false, enteringEvents:new Set(), enteringMembers:new Set(), memberActivityIds:new Set() };
+const state = { scene:'auto', teams: [], snapshot: null, tab: 'overview', query: '', member: '', connected: false, loading: false, live: true, cursor: 0, limit: 100, error: '', portraitError: '', warnings: [], lastRefresh: null, generation: 0, selectedKey: '', playTimer: null, expandedStreams:new Set(), progressExpanded:false, enteringEvents:new Set(), enteringMembers:new Set(), memberActivityIds:new Set() };
 const eventTracker=createRecordTracker(),memberTracker=createRecordTracker();
 const messageDisclosures=createDisclosureState();
+const scenePreferences=createScenePreferences((()=>{try{return window.localStorage;}catch{return null;}})());
+const transcriptScroll=createTranscriptScroll();
 const memberChatFeedback=new Map();
 let boardDisclosureCleanups=[],nextMessageId=0,nextChatStatus=0;
 const labels = {active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'记录已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
@@ -122,11 +125,15 @@ function mountMessageDisclosure({frame,text,portrait,toggle,event}){
   return ()=>{observer?.disconnect();cancelDisclosure(frame);};
 }
 function renderBoard() {
+  const previous=$('dialogue-scroll');if(previous)transcriptScroll.capture(previous.dataset.viewKey,previous);
+  const scrollKey=JSON.stringify([state.selectedKey,state.query,state.member]);
   for(const cleanup of boardDisclosureCleanups)cleanup();boardDisclosureCleanups=[];
   const root = $('board'); root.replaceChildren();
   if (!state.snapshot) { root.append(state.error ? empty(state.connected?'无法读取团队记录':'宿主桥不可用',state.connected?'查看上方错误信息。修复记录来源后，点击刷新重试。':`请从 Codex 的 ${panelConfig.name} 原生侧栏重新打开此视图。`) : empty(state.connected ? '还没有团队记录' : '等待宿主连接',state.connected ? '在主会话中登记工作目录后，点击刷新即可查看团队。' : `请从 Codex 的 ${panelConfig.name} 原生侧栏打开此视图。`)); return; }
   const events = filtered(); root.append(sectionLabel('团队对话',`${events.length} 条记录 · 时间正序`));
   if (!events.length) { root.append(empty(state.snapshot.events.length ? '没有匹配的记录' : '团队尚无事件',state.snapshot.events.length ? '试试其他关键词或切换成员筛选。' : '成员记录进展或消息后，会在这里显示。','☷')); return; }
+  const stage=node('div','dialogue-stage');stage.dataset.scene=state.scene||'auto';const surface=node('div','dialogue-surface');surface.setAttribute('aria-hidden','true');
+  const scroll=node('div','dialogue-scroll');scroll.id='dialogue-scroll';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','成员对话记录');scroll.dataset.viewKey=scrollKey;scroll.dataset.firstRecord=events.slice(-state.limit)[0]?.id||'';scroll.onscroll=()=>transcriptScroll.capture(scrollKey,scroll);
   const list = node('div','event-list dialogue-list');
   const latestMessageId=events.filter(event=>event.type==='message').at(-1)?.id;
   for (const event of events.slice(-state.limit)) {
@@ -153,7 +160,10 @@ function renderBoard() {
     const meta=node('span','event-meta-right');meta.append(node('span','event-sequence',`#${event.seq ?? '—'}`),node('time','event-time',time(event.at,true)));top.append(meta);card.append(top);
     card.append(node('p','event-text',event.text || '无附加说明')); const bottom = node('div','event-bottom');if(event.status) bottom.append(badge(event.status));const details=node('button','event-details text-button','查看详情');details.dataset.focusKey=`event:${event.id}`;details.setAttribute('aria-label',`查看记录 ${event.seq ?? event.id} 的详情`);details.onclick=()=>eventDetails(event);bottom.append(details);card.append(bottom);if(isDialogue)row.append(avatar(presentation.speaker));row.append(card);list.append(row);
   }
-  if(events.length > state.limit) { const more=node('button','load-more',`显示更早记录（还有 ${events.length-state.limit} 条）`); more.dataset.focusKey='more';more.onclick=()=>{state.limit+=100;renderBoard();}; root.append(more); } root.append(list);const latest=node('button','jump-latest','↓ 跳至最新');latest.dataset.focusKey='jump-latest';latest.onclick=()=>{list.lastElementChild?.scrollIntoView({block:'end',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};root.append(latest);
+  if(events.length > state.limit) { const more=node('button','load-more',`显示更早记录（还有 ${events.length-state.limit} 条）`); more.dataset.focusKey='more';more.onclick=()=>{state.limit+=100;renderBoard();updateMemberChatControls();};scroll.append(more); }
+  scroll.append(list);stage.append(surface,scroll);root.append(stage);
+  const latest=node('button','jump-latest','↓ 跳至最新');latest.dataset.focusKey='jump-latest';latest.onclick=()=>scroll.scrollTo({top:scroll.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});stage.append(latest);
+  queueMicrotask(()=>{if(scroll.isConnected)transcriptScroll.restore(scrollKey,scroll);});
 }
 function renderMembers() {
   const root=$('members'); root.replaceChildren(); $('members-count').textContent='共 0';$('members-count').title='尚无成员记录'; if(!state.snapshot) { root.append(empty('等待团队记录','连接后选择团队，即可查看成员职责与交付物。')); return; }
@@ -228,9 +238,10 @@ async function refresh(){
 }
 function clearVisibleHistory(){state.snapshot=null;state.teams=[];state.warnings=[];state.lastRefresh=null;stopReplay();$('dialog-backdrop').hidden=true;$('dialog-body').replaceChildren();$('dialog-title').textContent='详情';$('source-note').textContent='当前对话记录';}
 function receiveScope(scope){
+  state.scene=scenePreferences.get(scope);$('scene-select').value=state.scene;$('scene-select').disabled=!validPanelScope(scope);
   memberChat.setScope(scope);
   messageDisclosures.setScope(scope);
-  if(applyPanelScope(state,scope)){memberChatFeedback.clear();portraitLoader.invalidate();eventTracker.update(null,[]);memberTracker.update(null,[]);clearVisibleHistory();$('search').value='';$('member-filter').value='';}
+  if(applyPanelScope(state,scope)){memberChatFeedback.clear();transcriptScroll.clear();portraitLoader.invalidate();eventTracker.update(null,[]);memberTracker.update(null,[]);clearVisibleHistory();$('search').value='';$('member-filter').value='';}
   if(!state.scope)state.error=missingScopeMessage;
   $('refresh').disabled=!state.connected||!state.scope;$('app').setAttribute('aria-busy','false');renderOptions();renderViews();showNotice();showPortraitNotice();
 }
@@ -240,6 +251,7 @@ bridge.onclose=()=>{state.connected=false;receiveScope(null);state.error=`宿主
 bridge.ontoolresult=result=>{try{receiveScope(decodeToolResult(result).scope);}catch{receiveScope(null);}if(state.connected&&state.scope)void refresh();};
 bridge.onteardown=async()=>{clearInterval(pollTimer);stopReplay();return {};};
 async function connect(){try{if(window.parent===window)throw new Error('此视图需要 Codex 原生 MCP App 宿主');await bridge.connect(undefined,{timeout:12000});state.connected=true;applyContext(bridge.getHostContext());$('connection').classList.add('connected');void requestDisplay().then(result=>{$('display-note').textContent=result.note||'';$('display-note').hidden=!result.note;});receiveScope(state.scope);await refresh();}catch(error){state.connected=false;receiveScope(null);state.error=`无法连接宿主：${error.message}。请从 Codex 原生侧栏重新打开。`;$('connection-text').textContent='宿主桥不可用';showNotice();}}
+$('scene-select').onchange=()=>{state.scene=scenePreferences.set(state.scope,$('scene-select').value);for(const stage of document.querySelectorAll('.dialogue-stage'))stage.dataset.scene=state.scene;};
 $('refresh').onclick=()=>{void refresh();if(state.portraitError)void requestPortraits(true);};$('retry-portraits').onclick=()=>void requestPortraits(true);$('search').oninput=()=>{state.query=$('search').value;state.limit=100;renderViews();};$('member-filter').onchange=()=>{state.member=$('member-filter').value;state.limit=100;renderViews();};
 for(const tab of document.querySelectorAll('[data-tab]')){tab.onclick=()=>setTab(tab.dataset.tab);tab.onkeydown=event=>{if(['ArrowRight','ArrowLeft','Home','End'].includes(event.key)){event.preventDefault();const tabs=['overview','board','members','graph'];const index=event.key==='Home'?0:event.key==='End'?3:(tabs.indexOf(state.tab)+(event.key==='ArrowRight'?1:3))%4;setTab(tabs[index]);$(`tab-${tabs[index]}`).focus();}};}
 $('timeline').oninput=()=>{stopReplay();state.live=false;state.cursor=Number($('timeline').value);renderGraph();};$('live').onclick=()=>{stopReplay();state.live=true;renderGraph();};$('play').onclick=()=>{if(state.playTimer){stopReplay();return;}const total=state.snapshot?.events.length||0;if(!total)return;state.cursor=state.live||state.cursor>=total?0:state.cursor;state.live=false;$('play').textContent='Ⅱ';$('play').setAttribute('aria-label','暂停回放');renderGraph();state.playTimer=setInterval(()=>{state.cursor++;renderGraph();if(state.cursor>=(state.snapshot?.events.length||0))stopReplay();},900);};

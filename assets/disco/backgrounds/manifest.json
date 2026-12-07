@@ -64,6 +64,66 @@
       "retrieved": "2026-12-04",
       "verification": "Visually inspected official Steam screenshot",
       "license": "Excluded from MIT code license"
+    },
+    {
+      "id": "rooftops",
+      "name_zh": "港口高处",
+      "palette_zh": "锈红与灯光",
+      "file": "../../../ui/backgrounds/rooftops.svg",
+      "width": 1700,
+      "height": 960,
+      "crop_xywh": [
+        100,
+        0,
+        1700,
+        960
+      ],
+      "source_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/632470/ss_0e2e63476bbf0736f3dccb03633d5af793d64b4b.1920x1080.jpg?t=1780913406",
+      "source_page": "https://store.steampowered.com/app/632470/Disco_Elysium__The_Final_Cut/",
+      "modifications": "SVG viewport crop embedding the unchanged original JPEG; no repaint, resampling or generated pixels",
+      "sha256": "8ef6e1177582dbe88f8586372fb4ec0818fd4974a95a3dd5530b74b69b74bc2e",
+      "copyright": "Disco Elysium / original rights holders; excluded from MIT code license",
+      "bytes": 777522,
+      "upstream_source_file": "../game-ui/rooftops-scene.jpg",
+      "source_sha256": "7c9ba62317bc29b8e0743ab38932bb9bbc99b237bae0703513440d4bb093d465",
+      "source_bytes": 582870,
+      "source_width": 1920,
+      "source_height": 1012,
+      "source_kind": "Official Steam store screenshot, published by ZA/UM",
+      "retrieved": "2026-12-04",
+      "verification": "Visually inspected official Steam screenshot",
+      "license": "Excluded from MIT code license",
+      "source_storage": "Original JPEG bytes embedded in the SVG; no runtime network request."
+    },
+    {
+      "id": "interior",
+      "name_zh": "废弃室内",
+      "palette_zh": "灰墙与侧光",
+      "file": "../../../ui/backgrounds/interior.svg",
+      "width": 1250,
+      "height": 900,
+      "crop_xywh": [
+        100,
+        30,
+        1250,
+        900
+      ],
+      "source_image": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/632470/ss_60a5f4144156eda140e6c9bbf6f0d440e1b1aa17.1920x1080.jpg?t=1780913406",
+      "source_page": "https://store.steampowered.com/app/632470/Disco_Elysium__The_Final_Cut/",
+      "modifications": "SVG viewport crop embedding the unchanged original JPEG; no repaint, resampling or generated pixels",
+      "sha256": "bf8c91388a4e501ebfae6d2c20a33a83c5b76d9fc5e54e95d13cf2f9ea1582a2",
+      "copyright": "Disco Elysium / original rights holders; excluded from MIT code license",
+      "bytes": 326135,
+      "upstream_source_file": "../game-ui/interior-scene.jpg",
+      "source_sha256": "4924a22ac23719199abf21956b4f7a3bf4ee1055c9362d3396dca5dbe3af3cd8",
+      "source_bytes": 244328,
+      "source_width": 1920,
+      "source_height": 1080,
+      "source_kind": "Official Steam store screenshot, published by ZA/UM",
+      "retrieved": "2026-12-04",
+      "verification": "Visually inspected official Steam screenshot",
+      "license": "Excluded from MIT code license",
+      "source_storage": "Original JPEG bytes embedded in the SVG; no runtime network request."
     }
   ]
 }
