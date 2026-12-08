@@ -7,10 +7,10 @@ const root=fileURLToPath(new URL('../',import.meta.url)),dist=path.join(root,'di
 await mkdir(dist,{recursive:true});
 const [js,css,template]=await Promise.all([
  build({absWorkingDir:root,entryPoints:['ui/app.js'],bundle:true,format:'iife',platform:'browser',target:'es2022',minify:true,write:false,legalComments:'inline'}),
- build({absWorkingDir:root,entryPoints:['ui/style.css'],bundle:true,minify:true,write:false,loader:{'.svg':'dataurl'},legalComments:'inline'}),
+ build({absWorkingDir:root,entryPoints:['ui/style.css'],bundle:true,minify:true,write:false,loader:{'.svg':'dataurl','.jpg':'dataurl'},legalComments:'inline'}),
  readFile(path.join(root,'ui/index.html'),'utf8')
 ]);
-const config={name:'Disco Cooperation',toolPrefix:'codex_swarm',version:'1.0.4'};
+const config={name:'Disco Cooperation',toolPrefix:'codex_swarm',version:'1.0.5'};
 const scriptPattern=/<script\b[^>]*\bsrc=["'](?:\.\/)?app\.js["'][^>]*>\s*<\/script>/i;
 const stylePattern=/<link\b[^>]*\bhref=["'](?:\.\/)?style\.css["'][^>]*>/i;
 if(!scriptPattern.test(template)||!stylePattern.test(template))throw new Error('UI template entrypoints not found');

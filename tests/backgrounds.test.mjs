@@ -46,3 +46,15 @@ test('the SVG CSS loader embeds all four complete scene originals for offline re
     assert.equal(svg,original,'bundled SVG must retain the complete original, including JPEG pixels');
   }
 });
+
+test('active skyline is intact and bundled once without archived scenes',async()=>{
+ const item=manifest.wallpaper,bytes=await readFile(new URL(item.file,manifestUrl));
+ assert.equal(hash(bytes),item.sha256);assert.equal(bytes.length,item.bytes);
+ assert.equal(manifest.active_background,'skyline');assert.deepEqual([item.width,item.height],[3840,2160]);
+ assert.match(item.copyright,/excluded from MIT/i);
+ const result=await build({entryPoints:[fileURLToPath(new URL('../ui/style.css',import.meta.url))],bundle:true,write:false,loader:{'.svg':'dataurl','.jpg':'dataurl'}});
+ const css=result.outputFiles[0].text,encoded=bytes.toString('base64');
+ assert.equal(css.split(encoded).length-1,1,'wallpaper must be complete and embedded once');
+ assert.doesNotMatch(css,/scene-select|data-scene/);
+ for(const old of manifest.items){const svg=await readFile(new URL(old.file,manifestUrl),'utf8');const jpeg=svg.match(/data:image\/jpeg;base64,([^"]+)/)[1];assert.equal(css.includes(jpeg),false,'archived scenes must not bloat the live panel');}
+});

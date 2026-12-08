@@ -9,14 +9,13 @@ import { renderSwarmGraph } from './swarm-graph.js';
 import { createDisclosureState, animateDisclosure, cancelDisclosure } from './disclosure.js';
 import { createMemberHistoryView } from './member-history.js';
 import { createMemberChatOpener } from './member-chat.js';
-import { createScenePreferences, createTranscriptScroll } from './dialogue-scene.js';
+import { createTranscriptScroll } from './dialogue-scene.js';
 import { applyPanelScope, validPanelScope, validateScopedList, validateScopedSnapshot, missingScopeMessage } from './scope.js';
 
 const $ = id => document.getElementById(id);
-const state = { scene:'auto', teams: [], snapshot: null, tab: 'overview', query: '', member: '', connected: false, loading: false, live: true, cursor: 0, limit: 100, error: '', portraitError: '', warnings: [], lastRefresh: null, generation: 0, selectedKey: '', playTimer: null, expandedStreams:new Set(), progressExpanded:false, enteringEvents:new Set(), enteringMembers:new Set(), memberActivityIds:new Set() };
+const state = { teams: [], snapshot: null, tab: 'overview', query: '', member: '', connected: false, loading: false, live: true, cursor: 0, limit: 100, error: '', portraitError: '', warnings: [], lastRefresh: null, generation: 0, selectedKey: '', playTimer: null, expandedStreams:new Set(), progressExpanded:false, enteringEvents:new Set(), enteringMembers:new Set(), memberActivityIds:new Set() };
 const eventTracker=createRecordTracker(),memberTracker=createRecordTracker();
 const messageDisclosures=createDisclosureState();
-const scenePreferences=createScenePreferences((()=>{try{return window.localStorage;}catch{return null;}})());
 const transcriptScroll=createTranscriptScroll();
 const memberChatFeedback=new Map();
 let boardDisclosureCleanups=[],nextMessageId=0,nextChatStatus=0;
@@ -132,7 +131,7 @@ function renderBoard() {
   if (!state.snapshot) { root.append(state.error ? empty(state.connected?'无法读取团队记录':'宿主桥不可用',state.connected?'查看上方错误信息。修复记录来源后，点击刷新重试。':`请从 Codex 的 ${panelConfig.name} 原生侧栏重新打开此视图。`) : empty(state.connected ? '还没有团队记录' : '等待宿主连接',state.connected ? '在主会话中登记工作目录后，点击刷新即可查看团队。' : `请从 Codex 的 ${panelConfig.name} 原生侧栏打开此视图。`)); return; }
   const events = filtered(); root.append(sectionLabel('团队对话',`${events.length} 条记录 · 时间正序`));
   if (!events.length) { root.append(empty(state.snapshot.events.length ? '没有匹配的记录' : '团队尚无事件',state.snapshot.events.length ? '试试其他关键词或切换成员筛选。' : '成员记录进展或消息后，会在这里显示。','☷')); return; }
-  const stage=node('div','dialogue-stage');stage.dataset.scene=state.scene||'auto';const surface=node('div','dialogue-surface');surface.setAttribute('aria-hidden','true');
+  const stage=node('div','dialogue-stage');const surface=node('div','dialogue-surface');surface.setAttribute('aria-hidden','true');
   const scroll=node('div','dialogue-scroll');scroll.id='dialogue-scroll';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','成员对话记录');scroll.dataset.viewKey=scrollKey;scroll.dataset.firstRecord=events.slice(-state.limit)[0]?.id||'';scroll.onscroll=()=>transcriptScroll.capture(scrollKey,scroll);
   const list = node('div','event-list dialogue-list');
   const latestMessageId=events.filter(event=>event.type==='message').at(-1)?.id;
@@ -238,7 +237,6 @@ async function refresh(){
 }
 function clearVisibleHistory(){state.snapshot=null;state.teams=[];state.warnings=[];state.lastRefresh=null;stopReplay();$('dialog-backdrop').hidden=true;$('dialog-body').replaceChildren();$('dialog-title').textContent='详情';$('source-note').textContent='当前对话记录';}
 function receiveScope(scope){
-  state.scene=scenePreferences.get(scope);$('scene-select').value=state.scene;$('scene-select').disabled=!validPanelScope(scope);
   memberChat.setScope(scope);
   messageDisclosures.setScope(scope);
   if(applyPanelScope(state,scope)){memberChatFeedback.clear();transcriptScroll.clear();portraitLoader.invalidate();eventTracker.update(null,[]);memberTracker.update(null,[]);clearVisibleHistory();$('search').value='';$('member-filter').value='';}
@@ -251,7 +249,6 @@ bridge.onclose=()=>{state.connected=false;receiveScope(null);state.error=`宿主
 bridge.ontoolresult=result=>{try{receiveScope(decodeToolResult(result).scope);}catch{receiveScope(null);}if(state.connected&&state.scope)void refresh();};
 bridge.onteardown=async()=>{clearInterval(pollTimer);stopReplay();return {};};
 async function connect(){try{if(window.parent===window)throw new Error('此视图需要 Codex 原生 MCP App 宿主');await bridge.connect(undefined,{timeout:12000});state.connected=true;applyContext(bridge.getHostContext());$('connection').classList.add('connected');void requestDisplay().then(result=>{$('display-note').textContent=result.note||'';$('display-note').hidden=!result.note;});receiveScope(state.scope);await refresh();}catch(error){state.connected=false;receiveScope(null);state.error=`无法连接宿主：${error.message}。请从 Codex 原生侧栏重新打开。`;$('connection-text').textContent='宿主桥不可用';showNotice();}}
-$('scene-select').onchange=()=>{state.scene=scenePreferences.set(state.scope,$('scene-select').value);for(const stage of document.querySelectorAll('.dialogue-stage'))stage.dataset.scene=state.scene;};
 $('refresh').onclick=()=>{void refresh();if(state.portraitError)void requestPortraits(true);};$('retry-portraits').onclick=()=>void requestPortraits(true);$('search').oninput=()=>{state.query=$('search').value;state.limit=100;renderViews();};$('member-filter').onchange=()=>{state.member=$('member-filter').value;state.limit=100;renderViews();};
 for(const tab of document.querySelectorAll('[data-tab]')){tab.onclick=()=>setTab(tab.dataset.tab);tab.onkeydown=event=>{if(['ArrowRight','ArrowLeft','Home','End'].includes(event.key)){event.preventDefault();const tabs=['overview','board','members','graph'];const index=event.key==='Home'?0:event.key==='End'?3:(tabs.indexOf(state.tab)+(event.key==='ArrowRight'?1:3))%4;setTab(tabs[index]);$(`tab-${tabs[index]}`).focus();}};}
 $('timeline').oninput=()=>{stopReplay();state.live=false;state.cursor=Number($('timeline').value);renderGraph();};$('live').onclick=()=>{stopReplay();state.live=true;renderGraph();};$('play').onclick=()=>{if(state.playTimer){stopReplay();return;}const total=state.snapshot?.events.length||0;if(!total)return;state.cursor=state.live||state.cursor>=total?0:state.cursor;state.live=false;$('play').textContent='Ⅱ';$('play').setAttribute('aria-label','暂停回放');renderGraph();state.playTimer=setInterval(()=>{state.cursor++;renderGraph();if(state.cursor>=(state.snapshot?.events.length||0))stopReplay();},900);};

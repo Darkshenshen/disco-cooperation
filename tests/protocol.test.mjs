@@ -75,8 +75,8 @@ for (const packaged of [false, true]) test(`${packaged ? 'isolated packaged' : '
   assert.match(resource.contents[0].text, /<html[\s>]/i);
   assert.doesNotMatch(resource.contents[0].text, /<(?:script|link)[^>]+(?:src|href)=["'](?:https?:|\.\/)/i);
   const scenes=JSON.parse(await readFile(path.join(root,'assets/disco/backgrounds/manifest.json'),'utf8'));
-  const sceneBudget=scenes.items.reduce((total,item)=>total+4*Math.ceil(item.bytes/3)+64,0);
-  assert.ok(Buffer.byteLength(resource.contents[0].text)<2*1024*1024+sceneBudget,'HTML shell plus complete scene originals must stay within the explicit asset budget');
+  const sceneBudget=4*Math.ceil(scenes.wallpaper.bytes/3)+64;
+  assert.ok(Buffer.byteLength(resource.contents[0].text)<2*1024*1024+sceneBudget,'HTML shell plus the active wallpaper must stay within the explicit asset budget');
   for(const file of (await readdir(path.join(root,'assets/disco/skills'))).filter(file=>file.endsWith('.png'))){
     const encoded=(await readFile(path.join(root,'assets/disco/skills',file))).toString('base64');
     assert.equal(resource.contents[0].text.includes(encoded),false,`${file} must remain on-demand instead of embedded in HTML`);

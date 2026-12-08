@@ -3,7 +3,7 @@
   "source_version": "1.0.3",
   "selected_at": "2026-12-04",
   "path_base": "file paths are relative to this source manifest; upstream_source_file is preserved source-package provenance, not a runtime dependency.",
-  "packaged_storage": "The build inlines the selected SVG into dist/teammode.html CSS. The source file path is provenance; packaged rendering requires no external image file.",
+  "packaged_storage": "Only the skyline JPEG is inlined in the current panel. SVG items document archived scene assets and are not bundled into current CSS.",
   "items": [
     {
       "id": "street",
@@ -125,5 +125,23 @@
       "license": "Excluded from MIT code license",
       "source_storage": "Original JPEG bytes embedded in the SVG; no runtime network request."
     }
-  ]
+  ],
+  "active_background": "skyline",
+  "wallpaper": {
+    "id": "skyline",
+    "name_zh": "主菜单天际线",
+    "file": "../../../ui/backgrounds/skyline.jpg",
+    "width": 3840,
+    "height": 2160,
+    "bytes": 1768747,
+    "sha256": "1b974bdc6fdc1e3c482191d221026d7a9fb83f96653b271cd7d51a7b613222e6",
+    "source_kind": "user-provided game wallpaper",
+    "source_filename": "disco-skyline-wallpaper-4k.png",
+    "source_bytes": 10295544,
+    "source_sha256": "7a14c3198af3aede2ed0f98bb44a82c6fe84caf9ec7fb6b5c70a64e1b7f371b6",
+    "received_at": "2026-12-08",
+    "conversion": "JPEG quality 94, original dimensions, no crop or repaint; CSS cover only changes the visible framing.",
+    "copyright": "Game artwork belongs to its respective rights holders; excluded from MIT.",
+    "license": "No additional redistribution license verified; not MIT."
+  }
 }

@@ -8,7 +8,7 @@ const dist = path.join(root, 'dist');
 await mkdir(dist, { recursive: true });
 const [js, cssBuild, template] = await Promise.all([
   build({ absWorkingDir: root, entryPoints: ['ui/app.js'], bundle: true, format: 'iife', platform: 'browser', target: 'es2022', minify: true, write: false, legalComments: 'inline' }),
-  build({ absWorkingDir: root, entryPoints: ['ui/style.css'], bundle: true, minify: true, write: false, loader: {'.svg':'dataurl'}, legalComments: 'inline' }),
+  build({ absWorkingDir: root, entryPoints: ['ui/style.css'], bundle: true, minify: true, write: false, loader: {'.svg':'dataurl','.jpg':'dataurl'}, legalComments: 'inline' }),
   readFile(path.join(root, 'ui/index.html'), 'utf8'),
 ]);
 const css=cssBuild.outputFiles[0].text;

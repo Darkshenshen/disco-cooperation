@@ -1,13 +1,3 @@
-const choices=new Set(['auto','street','coast','rooftops','interior']);
-const normalize=value=>choices.has(value)?value:'auto';
-const scopeKey=scope=>scope?.workspace&&scope?.conversationId?`disco-cooperation:scene:${JSON.stringify([scope.workspace,scope.conversationId])}`:null;
-export function createScenePreferences(storage){
- const local=new Map();
- return {
-  get(scope){const key=scopeKey(scope);if(!key)return 'auto';if(local.has(key))return local.get(key);try{return normalize(storage?.getItem(key));}catch{return 'auto';}},
-  set(scope,value){const key=scopeKey(scope);if(!key)return 'auto';const choice=normalize(value);local.set(key,choice);try{storage?.setItem(key,choice);}catch{}return choice;},
- };
-}
 export function createTranscriptScroll(){
  let saved=null;
  return {
