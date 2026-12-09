@@ -512,7 +512,7 @@ input[type="search"]{padding:6px 0}
 #board{display:flex;flex:1;flex-direction:column;min-height:0}
 #board>.section-label{flex:none;margin-bottom:8px}
 .dialogue-stage{
-  --portrait-width:64px;--ink-edge:clamp(42px,14vw,180px);--portrait-rail:calc(var(--ink-edge) + 46px);
+  --portrait-width:64px;--ink-edge:clamp(40px,7vw,56px);--portrait-rail:calc(var(--ink-edge) + 46px);
   --dialogue-ink-rgb:5 8 6;--dialogue-ink-opacity:.83;
   position:relative;isolation:isolate;flex:1;min-height:0;overflow:hidden;
   background:#333b37 url('./backgrounds/skyline.jpg') 54% center/cover no-repeat;
@@ -525,5 +525,5 @@ input[type="search"]{padding:6px 0}
 .dialogue-stage .dialogue-list::before,.dialogue-stage .dialogue-list::after{content:none}
 .dialogue-stage>.jump-latest{position:absolute;right:12px;bottom:10px;z-index:2;margin:0;padding:5px 10px;min-height:32px}
 .dialogue-scroll>.load-more{display:block;margin:10px 16px 0 auto;color:#ebe6d6;background:#111612;border:1px solid #858b7d}
-@media(max-width:559px){.dialogue-stage{--portrait-width:52px;--ink-edge:32px;--portrait-rail:74px}.dialogue-stage .dialogue-list{padding:10px 13px 56px var(--portrait-rail)}}
+@media(max-width:559px){.dialogue-stage{--portrait-width:52px;--ink-edge:40px;--portrait-rail:calc(var(--ink-edge) + 40px)}.dialogue-stage .dialogue-list{padding:10px 13px 56px var(--portrait-rail)}}
 @media print{#app{height:auto;min-height:0;display:block}#app>main,#panel-board,#board{display:block;overflow:visible;height:auto}.dialogue-stage>.jump-latest{display:none}.dialogue-stage{background:none;overflow:visible}.dialogue-surface{display:none}.dialogue-scroll{overflow:visible;height:auto}}

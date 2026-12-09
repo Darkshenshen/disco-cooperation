@@ -24,7 +24,7 @@ test('standalone UI package runs outside repo with its own skill and no Teammode
  await runtime.run('init',{workspace,conversationId:'22222222-2222-4222-8222-222222222222',actorId:'leader',goal:'其他会话绝不展示'});
  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(CODEX|TEAMMODE|OMO|NODE_PATH|NODE_OPTIONS)/i.test(key)));
  Object.assign(env,{HOME:home,USERPROFILE:home,CODEX_HOME:home,TEAMMODE_UI_REGISTRY:path.join(scratch,'forbidden-registry.json')});
- client=new Client({name:'independent-ui-package-test',version:'1.0.5'});
+ client=new Client({name:'independent-ui-package-test',version:'1.0.6'});
  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/server.mjs')],cwd:home,env,stderr:'pipe'}));
  assert.equal(client.getServerVersion().name,'codex-swarm-ui');
  const tools=(await client.listTools()).tools;

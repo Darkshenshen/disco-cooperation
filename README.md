@@ -1,6 +1,6 @@
 # Disco Cooperation
 
-独立的 Codex 多智能体协作工具，配合《极乐迪斯科》风格的原生侧栏。项目版本 **1.0.5**。
+独立的 Codex 多智能体协作工具，配合《极乐迪斯科》风格的原生侧栏。项目版本 **1.0.6**。
 
 技能指导主 agent 分工与协调，状态脚本校验任务、交付和退役，面板呈现本会话内的成员对话。**不依赖 Teammode 运行**；另提供可选 [Teammode 兼容适配](docs/teammode-compatibility.md)。本项目不是 Teammode 或游戏的官方产品。
 

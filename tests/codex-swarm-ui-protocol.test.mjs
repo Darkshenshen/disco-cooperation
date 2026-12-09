@@ -33,7 +33,7 @@ async function fixture(t,{metadataParent=parent,nativeReader=false}={}){
 test('independent server advertises only five Swarm tools and its native resource',async t=>{
   const f=await fixture(t),{UI_URI}=await serverModule();
   assert.equal(UI_URI,'ui://codex-swarm/sidebar.html');
-  assert.deepEqual(f.client.getServerVersion().name,'codex-swarm-ui');assert.equal(f.client.getServerVersion().title,'Disco Cooperation');assert.equal(f.client.getServerVersion().version,'1.0.5');
+  assert.deepEqual(f.client.getServerVersion().name,'codex-swarm-ui');assert.equal(f.client.getServerVersion().title,'Disco Cooperation');assert.equal(f.client.getServerVersion().version,'1.0.6');
   const {tools}=await f.client.listTools();
   assert.deepEqual(tools.map(tool=>tool.name).sort(),['codex_swarm_list','codex_swarm_member_chat','codex_swarm_open','codex_swarm_portraits','codex_swarm_snapshot']);
   const open=tools.find(tool=>tool.name==='codex_swarm_open');assert.deepEqual(open._meta['openai/ui'].entrypoints,[{type:'thread'}]);assert.equal(open._meta.ui.resourceUri,UI_URI);
@@ -96,7 +96,7 @@ test('independent default reader executes its own CLI override despite a poisone
 test('injected frontend configuration selects Swarm tools and messages, with legacy defaults',async()=>{
   const config=await import('../ui/panel-config.js').catch(error=>{if(error.code!=='ERR_MODULE_NOT_FOUND')throw error;return null;});assert.ok(config,'shared frontend product configuration must exist');
   assert.deepEqual(config.panelConfig,{name:'Teammode',toolPrefix:'teammode',version:'1.3.4'});assert.equal(config.panelToolName('list'),'teammode_list');
-  const script=`globalThis.__PANEL_CONFIG__={name:'Disco Cooperation',toolPrefix:'codex_swarm',version:'1.0.5'};
+  const script=`globalThis.__PANEL_CONFIG__={name:'Disco Cooperation',toolPrefix:'codex_swarm',version:'1.0.6'};
     const {panelConfig,panelToolName}=await import('./ui/panel-config.js');
     const {missingScopeMessage}=await import('./ui/scope.js');
     const {ensurePortraits}=await import('./ui/portraits.js');
