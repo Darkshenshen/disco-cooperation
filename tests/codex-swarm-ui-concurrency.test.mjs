@@ -11,10 +11,8 @@ test('multi-generation panel polling does not interrupt message or lifecycle ato
   await api.run('life-check',{...scope,teamId,memberId:'A',nativeNotSpawned:true});
  }
  // Readers intentionally fail closed while a writer changes files or removes
- // its lock. Windows may report the disappearing lock's resolved path as
- // outside the root. Only tolerate that specific lock probe, never data-path
- // validation failures. The writer and final stable snapshot must succeed.
- const poll=async()=>{for(let i=0;i<100;i++){try{const snapshot=await store.getConversationSnapshot(scope);assert.equal(snapshot.conversationId,scope.conversationId);assert.ok(snapshot.events.every(e=>['old','new'].includes(e.sourceTeamId)));}catch(e){if(e.code==='ERR_ASSERTION')throw e;const removedLock=e.message==='实际路径超出工作区'&&e.stack?.includes('at async assertNoWriter');if(e.code!=='ENOENT'&&!/正在写入|读取期间发生变化|读取期间变化/.test(e.message)&&!removedLock)throw e;}}};
+ // its lock. The writer and final stable snapshot must succeed.
+ const poll=async()=>{for(let i=0;i<100;i++){try{const snapshot=await store.getConversationSnapshot(scope);assert.equal(snapshot.conversationId,scope.conversationId);assert.ok(snapshot.events.every(e=>['old','new'].includes(e.sourceTeamId)));}catch(e){if(e.code==='ERR_ASSERTION')throw e;if(e.code!=='ENOENT'&&!/正在写入|读取期间发生变化|读取期间变化/.test(e.message))throw e;}}};
  await Promise.all([poll(),(async()=>{for(let i=0;i<30;i++){
   await api.run('post',{...scope,actorId:'leader',postId:`p${i}`,to:['A'],text:`中文消息${i}`});
   await api.run('post-result',{...scope,actorId:'leader',postId:`p${i}`,recipientId:'A',outcome:'delivered',evidence:'测试夹具回执'});

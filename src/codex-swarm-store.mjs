@@ -79,7 +79,12 @@ async function validateLifecycle(state, team, scope, root, dir) {
 
 async function assertNoWriter(root, conversationId) {
   for (const lock of [path.join(root, '.codex-swarm', 'bootstrap.lock'), path.join(root, '.codex-swarm', 'conversations', `${conversationId}.member-lifecycle.lock`)]) {
-    if (await bounded(root, lock, { optional: true, directory: true })) fail('Swarm 状态正在写入，请重试');
+    // The writer can remove the lock between lstat and realpath on Windows.
+    // Validate its parent, then refuse any existing entry without following it.
+    await bounded(root, path.dirname(lock), { directory: true });
+    try { await fs.lstat(lock); }
+    catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    fail('Swarm 状态正在写入，请重试');
   }
 }
 
@@ -98,12 +103,18 @@ function project({ team, plan, lifecycle }, root) {
     };
   });
   const events = plan.events.filter(e => e.type !== 'message').map(e => ({ ...e })), warnings = [];
-  // post-result also appends message events, but those lack postId and occur
-  // once per recipient. Project each durable post once, using only confirmed
-  // recipients; never turn pending/unknown public records into sent messages.
+  // Keep the first receipt's sequence when several events share a millisecond.
+  // Older receipts have no postId, so retain the original fallback for them.
+  const receiptSeq=new Map();
+  for(const event of plan.events)if(event.type==='message'&&event.postId&&!receiptSeq.has(event.postId))receiptSeq.set(event.postId,event.seq);
   for (const [index, post] of plan.posts.entries()) {
     const delivered = post.to.filter(recipient => post.deliveries[recipient].outcome === 'delivered');
-    if (delivered.length) events.push({ id: `post-${post.postId}`, seq: index + 1, at: delivered.map(p => post.deliveries[p].history.at(-1).at).sort()[0], type: 'message', from: post.actorId, to: delivered, text: post.text, postId: post.postId, deliveryStatus: 'delivered' });
+    if (delivered.length) events.push({ id: `post-${post.postId}`, seq: receiptSeq.get(post.postId) ?? index + 1, at: delivered.map(p => post.deliveries[p].history.at(-1).at).sort()[0], type: 'message', from: post.actorId, to: delivered, text: post.text, postId: post.postId, channel: 'native', deliveryStatus: 'delivered' });
+    for (const outcome of ['pending','failed','unknown']) {
+      const recipients=post.to.filter(p=>post.deliveries[p].outcome===outcome);
+      if(recipients.length)events.push({id:`outbox-${post.postId}-${outcome}`,seq:index+1,at:post.at,
+        type:'outbox',from:post.actorId,to:recipients,text:post.text,postId:post.postId,deliveryStatus:outcome});
+    }
     for (const recipient of post.to.filter(p => !delivered.includes(p))) warnings.push(`${team.sessionId}/${post.postId} → ${recipient}：${post.deliveries[recipient].outcome}，未确认送达`);
   }
   for (const [index, entry] of team.log.entries()) {

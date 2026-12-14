@@ -1,3 +1,6 @@
+import {createCodexSwarmStore} from '../src/codex-swarm-store.mjs';
+import {graphEdges} from '../ui/graph.js';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -93,6 +96,8 @@ test('independent acceptance unlocks dependencies and changed actual files inval
   const b = await f.run('life-check', { memberId: 'B', nativeNotSpawned: true });
   await assert.rejects(f.run('reserve', { actorId: 'leader', taskId: 'task-b', dispatchId: 'dispatch-b', checkId: b.checkId }), /依赖/);
   await f.dispatch(); await fs.writeFile(path.join(f.workspace, 'output.txt'), '版本一');
+  await f.run('post',{actorId:'A',postId:'ready',to:['leader'],text:'版本一已经通过测试，请验收。'});
+  await f.run('post-result',{actorId:'A',postId:'ready',recipientId:'leader',outcome:'delivered',evidence:'测试回执'});
   await f.run('submit', { actorId: 'A', taskId: 'task-a', dispatchId: 'dispatch-a', submissionId: 'submission-a', files: ['output.txt'], evidence: '测试通过' });
   await assert.rejects(f.run('accept', { actorId: 'A', taskId: 'task-a', submissionId: 'submission-a', evidence: '自验' }));
   await f.complete(); await f.run('accept', { actorId: 'leader', taskId: 'task-a', submissionId: 'submission-a', evidence: '独立复核真实产物' });
@@ -220,4 +225,51 @@ test('every copied runtime import resolves inside the skill or Node built-ins', 
     }
     assert.doesNotMatch(sourceText, /process\.env|DEFAULT_REGISTRY_PATH|\.\.\/src|mcp__teammode/u);
   }
+});
+
+
+test('任务进度不能替代本轮成员互发，有同伴时发给主协调者也不算，实际双向回执才形成两条消息',async t=>{
+  const f=await fixture(t);await f.add();await f.add('B');await f.task();await f.task('task-b','B',['b.txt']);
+  const store=createCodexSwarmStore();
+  const messages=async()=> (await store.getConversationSnapshot(f.scope)).events.filter(e=>e.type==='message');
+  const post=(actorId,to,postId,text)=>f.run('post',{actorId,to:[to],postId,text});
+  const receipt=(actorId,recipientId,postId,outcome='delivered')=>f.run('post-result',{actorId,recipientId,postId,outcome,evidence:'测试回执'});
+  await f.dispatch();await f.dispatch('task-b','B','dispatch-b');
+  const board=await f.run('board',{actorId:'A'});
+  assert.equal(board.contacts.find(c=>c.id==='B').agentPath,'/root/worker_B');
+  await fs.writeFile(path.join(f.workspace,'output.txt'),'成果');
+  await fs.writeFile(path.join(f.workspace,'b.txt'),'报告');
+  const a={actorId:'A',taskId:'task-a',dispatchId:'dispatch-a',submissionId:'s1',files:['output.txt'],evidence:'已核对输出'};
+  const b={actorId:'B',taskId:'task-b',dispatchId:'dispatch-b',submissionId:'s2',files:['b.txt'],evidence:'已核对读取'};
+  assert.deepEqual(await messages(),[]);
+  await assert.rejects(f.run('submit',a),/成员直发/);
+  await post('A','leader','report','目前已完成输出。');await receipt('A','leader','report');
+  await post('A','B','question','空结果保留表头，读取能兼容吗？');
+  await assert.rejects(f.run('submit',a),/成员直发/);
+  await receipt('A','B','question','unknown');
+  await assert.rejects(f.run('submit',a),/成员直发/);
+  await receipt('A','B','question');
+  await f.run('submit',a);await f.run('submit',a);
+  await assert.rejects(f.run('submit',b),/成员直发/);
+  await post('B','A','reply','可以，已测试只有表头时输出零行。');await receipt('B','A','reply');
+  await f.run('submit',b);await f.complete();await f.complete('B','dispatch-b');
+  await f.run('accept',{actorId:'leader',taskId:'task-a',submissionId:'s1',evidence:'复核通过'});
+  const peer=(await messages()).filter(e=>!e.to.includes('leader'));
+  assert.deepEqual(peer.map(e=>[e.from,e.to,e.deliveryStatus]),[['A',['B'],'delivered'],['B',['A'],'delivered']]);
+  assert.deepEqual(graphEdges(peer).map(e=>e.count),[1,1]);
+});
+
+test('上轮发言和发给自己不能满足本次提交，原生不可用须明确记录原因',async t=>{
+  const f=await fixture(t);await f.add();await f.task();
+  const send=async (to,postId)=>{
+    await f.run('post',{actorId:'A',to:[to],postId,text:'核对结果'});
+    await f.run('post-result',{actorId:'A',recipientId:to,postId,outcome:'delivered',evidence:'测试回执'});
+  };
+  await send('leader','previous');await f.dispatch();await fs.writeFile(path.join(f.workspace,'output.txt'),'成果');
+  await send('A','self');
+  const submission={actorId:'A',taskId:'task-a',dispatchId:'dispatch-a',submissionId:'s',files:['output.txt'],evidence:'测试完成'};
+  await assert.rejects(f.run('submit',submission),/成员直发/);
+  await f.run('submit',{...submission,communicationException:'原生工具不可用'});
+  const status=await f.run('status',{actorId:'leader'});
+  assert.ok(status.events.some(e=>e.type==='blocker'&&e.text.includes('原生工具不可用')));
 });

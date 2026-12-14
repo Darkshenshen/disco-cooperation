@@ -38,9 +38,9 @@ node $swarmScript init --input $requestFile
 | 命令 | 额外 JSON 字段 | 谁执行／返回与约束 |
 |---|---|---|
 | `status` | 无 | 当前计划和任务 `effectiveStatus`；刷新文件摘要及依赖是否仍有效。 |
-| `board` | 无 | `{posts:[...]}`，包含每个收件人的投递结果。 |
+| `board` | 无 | 返回 posts（逐收件人回执）和 contacts（名册 ID、职责、原生路径、任务运行状态）。 |
 | `add-task` | `taskId,title,ownerId,writeScopes:["src/a"],dependencies:[],acceptance` | leader；唯一负责人来自成员名册；依赖须已存在。 |
-| `reserve` | `taskId,checkId,dispatchId` | leader；检查依赖、范围冲突和生命周期。首次授权 `dispatchAuthorized:true`；重复凭据仅恢复查询，返回 false。 |
+| `reserve` | `taskId,checkId,dispatchId` | leader；检查依赖、范围冲突和生命周期。首次授权返回中文任务简报 `brief` 和 `dispatchAuthorized:true`；重复凭据仅恢复查询，返回 false。 |
 | `dispatch-confirm` | `taskId,dispatchId,nativeSucceeded:true` | leader；原生成功且 life-start 完成后确认。 |
 | `dispatch-cancel` | `taskId,dispatchId,nativeNotDispatched:true` | leader；确认未发送，先 life-cancel 再此命令。 |
 | `submit` | `taskId,dispatchId,submissionId,files:["src/a/file.txt"],evidence` | 负责人；真实可读文件，命令计算摘要，返回提交版本；新版本需新派工。 |
@@ -51,6 +51,12 @@ node $swarmScript init --input $requestFile
 | `cancel-task` | `taskId,reason` | leader；在途任务先核实，已确认运行须真实结束。 |
 | `post` | `postId,to:["leader","B"],text` | 作者；中文公共记录，初始投递结果 pending。 |
 | `post-result` | `postId,recipientId,outcome,evidence` | 原作者；outcome 为 delivered / failed / unknown，须对应原生工具证据。 |
+
+从 1.0.8 新派工开始，submit 只认可本次 reserve 之后由本人登记并确认送达的直发。存在其他运行任务的成员或已收到同伴来信时须发给同伴，否则也可发给 leader。旧派工不追溯。原生投递确实不可用时可附加 communicationException，说明具体原因，记录为阻塞提示，不计作对话。原生私信不自动转录。以成员 A 向 B 确认接口为例，先用 board 核对 contacts，再按以下步骤进行。示例省略 scope，实际输入请平铺三个范围字段。
+
+1. A 执行 post，输入 `{"actorId":"A","postId":"a-schema-1","to":["B"],"text":"空结果会保留表头，你的读取逻辑能处理吗？"}`。
+2. A 用原生 send_message 向 B 的实际 agentPath 发送相同正文。仅有本地 post 或 board 读取不能证明原生发送成功。
+3. A 按工具实际结果执行 post-result，输入 `{"actorId":"A","postId":"a-schema-1","recipientId":"B","outcome":"delivered","evidence":"此处填写成功的原生投递凭据"}`。失败或未知分别用 failed 或 unknown。B 收到后用自己的 ID、新 postId 和同样三步回复 A。先查原有回执，不重复发送。
 
 写入任务时禁止并发范围重叠。`writeScopes:["src/a"]` 允许该文件或目录下文件；不要借用另一个任务的 ID 或替换派工、提交 ID。依赖通过验收后，reserve 绑定上游的具体版本；上游改动会使下游失效。
 

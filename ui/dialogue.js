@@ -1,10 +1,28 @@
 // Preserve source event semantics: a lifecycle or progress record is not a spoken message.
 export function eventPresentation(event, {compactSystemEvents=false}={}) {
+  if(event.type==='outbox')return {kind:'dialogue',layout:'dialogue',speaker:event.from};
   return {
     kind: event.type === 'message' ? 'dialogue' : 'system',
     layout: event.type==='message'?'dialogue':compactSystemEvents||event.type==='lifecycle'?'hint':event.type==='blocker'?'blocker':'compact',
     speaker: event.type === 'lifecycle' ? '' : (event.from || event.memberId || ''),
   };
+}
+
+export function communicationCounts(events) {
+  let delivered=0,peer=0,unconfirmed=0;
+  for(const event of events){
+    if(event.type==='outbox')unconfirmed++;
+    else if(event.type==='message'&&event.deliveryStatus==='delivered'){
+      delivered++;
+      if(event.from!=='leader'&&event.to?.some(id=>id!=='leader'&&id!==event.from))peer++;
+    }
+  }
+  return {delivered,peer,unconfirmed};
+}
+
+export function communicationLabel(event) {
+  if(event.type==='outbox')return ({pending:'待确认送达',unknown:'送达未知',failed:'发送失败'})[event.deliveryStatus]||'未确认送达';
+  return event.deliveryStatus==='delivered'?'已送达':'';
 }
 
 // Presentation-only labels: the durable event text remains unchanged and available in details.

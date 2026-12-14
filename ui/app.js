@@ -2,7 +2,7 @@ import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextp
 import { panelConfig, panelToolName } from './panel-config.js';
 import { orderedEvents, filterEvents, replayEvents, decodeToolResult, validateSnapshot } from './graph.js';
 import { portraitFor as resolvePortrait, ensurePortraits } from './portraits.js';
-import { eventPresentation, lifecycleSummary, createPortraitLoader } from './dialogue.js';
+import { communicationCounts, communicationLabel, eventPresentation, lifecycleSummary, createPortraitLoader } from './dialogue.js';
 import { buildOverview, latestSpeakerMessage, createRecordTracker, effectiveMemberStatus, memberRecentActivity } from './overview.js';
 import { createDisplayRequest } from './display.js';
 import { renderSwarmGraph } from './swarm-graph.js';
@@ -130,7 +130,13 @@ function renderBoard() {
   for(const cleanup of boardDisclosureCleanups)cleanup();boardDisclosureCleanups=[];
   const root = $('board'); root.replaceChildren();
   if (!state.snapshot) { root.append(state.error ? empty(state.connected?'无法读取团队记录':'宿主桥不可用',state.connected?'查看上方错误信息。修复记录来源后，点击刷新重试。':`请从 Codex 的 ${panelConfig.name} 原生侧栏重新打开此视图。`) : empty(state.connected ? '还没有团队记录' : '等待宿主连接',state.connected ? '在主会话中登记工作目录后，点击刷新即可查看团队。' : `请从 Codex 的 ${panelConfig.name} 原生侧栏打开此视图。`)); return; }
-  const events = filtered(); root.append(sectionLabel('团队对话',`${events.length} 条记录 · 时间正序`));
+  const events=filtered();
+  const {delivered,peer,unconfirmed}=communicationCounts(events);
+  const summary=delivered||unconfirmed
+    ? `已送达 ${delivered} · 其中成员互发 ${peer}${unconfirmed?' · 未送达或待确认 '+unconfirmed:''}`
+    : state.snapshot.source?.kind==='codex-swarm'&&events.length&&!events.some(e=>e.type==='message')
+      ? '只有任务事件，未登记成员对话' : `${events.length} 条记录 · 时间正序`;
+  root.append(sectionLabel('团队对话',summary));
   if (!events.length) { root.append(empty(state.snapshot.events.length ? '没有匹配的记录' : '团队尚无事件',state.snapshot.events.length ? '试试其他关键词或切换成员筛选。' : '成员记录进展或消息后，会在这里显示。','☷')); return; }
   const stage=node('div','dialogue-stage');const surface=node('div','dialogue-surface');surface.setAttribute('aria-hidden','true');
   const scroll=node('div','dialogue-scroll');scroll.id='dialogue-scroll';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','成员对话记录');scroll.dataset.viewKey=scrollKey;scroll.dataset.firstRecord=events.slice(-state.limit)[0]?.id||'';scroll.onscroll=()=>transcriptScroll.capture(scrollKey,scroll);
@@ -145,9 +151,11 @@ function renderBoard() {
     }
     const row = node('div',`event-row ${isDialogue?`dialogue-turn${event.id===latestMessageId?' is-latest-dialogue':''}`:`system-note compact-note${presentation.layout==='blocker'?' is-blocker':''}`}${takeEntrance(state.enteringEvents,event.id,state.tab==='board')}`); const card = node('article','event-card'); const top = node('div','event-top');
     if(isDialogue){
-      const frame=node('div','message-preview'),text=node('p','event-text');text.id=`message-body-${++nextMessageId}`;text.append(node('strong','event-author',name(presentation.speaker)),document.createTextNode(` — ${event.text||'无附加说明'}`));frame.append(text);frame.dataset.focusKey=`preview:${event.id}`;card.append(frame);
+      const frame=node('div','message-preview'),text=node('p','event-text');text.id=`message-body-${++nextMessageId}`;text.append(node('strong','event-author',name(presentation.speaker)+(event.type==='outbox'?'（'+communicationLabel(event)+'）':'')),document.createTextNode(` — ${event.text||'无附加说明'}`));frame.append(text);frame.dataset.focusKey=`preview:${event.id}`;card.append(frame);
       const bottom=node('div','event-bottom dialogue-meta');
-      if(event.to?.length)bottom.append(node('span','event-target',`→ ${event.to.map(id=>name(id)).join('、')}`));
+      const label=communicationLabel(event);
+      const target=event.to?.length?'→ '+event.to.map(id=>name(id)).join('、'):'';
+      if(target||label)bottom.append(node('span','event-target',[event.type==='outbox'?'':label,target].filter(Boolean).join(' ')));
       const meta=node('span','event-meta-right'),stamp=node('time','event-time',time(event.at));stamp.title=time(event.at,true);stamp.setAttribute('datetime',event.at);meta.append(node('span','event-sequence',`#${event.seq??'—'}`),stamp);bottom.append(meta);
       if(event.status)bottom.append(badge(event.status));
       const toggle=node('button','message-toggle text-button','展开全文');toggle.hidden=true;toggle.dataset.focusKey=`expand:${event.id}`;
@@ -184,7 +192,7 @@ function renderMembers() {
 function renderGraph() {
   const all=orderedEvents(state.snapshot?.events||[]),count=state.live?all.length:Math.min(state.cursor,all.length),events=filtered(replayEvents(all,count));
   $('timeline').max=all.length;$('timeline').value=count;$('timeline').disabled=!all.length;$('play').disabled=!all.length;$('live').classList.toggle('active',state.live);$('live').textContent=state.live?'最新记录':'返回最新';$('replay-position').textContent=`${count} / ${all.length}`;$('replay-time').textContent=count?`${state.live?'截至':'回放至'} ${time(all[count-1].at,true)}`:'时间线起点';
-  renderSwarmGraph({root:$('graph'),details:$('edge-details'),snapshot:state.snapshot,events,portraitFor,name,live:state.live,cutoffAt:count?all[count-1].at:null,active:state.tab==='graph',selectedMember:state.member,motionKey:JSON.stringify([state.selectedKey,state.query,state.member]),onSelect:id=>chooseMember(id),onPortraitError:portraitDisplayError,onEdge:edge=>{const detail=node('div');for(const event of edge.events)detail.append(node('p','detail-meta',time(event.at,true)),node('p','detail-text',event.text),node('hr'));openDialog(`${name(edge.from)} → ${name(edge.to)}`,detail);}});
+  renderSwarmGraph({root:$('graph'),details:$('edge-details'),snapshot:state.snapshot,events,portraitFor,name,live:state.live,cutoffAt:count?all[count-1].at:null,active:state.tab==='graph',selectedMember:state.member,motionKey:JSON.stringify([state.selectedKey,state.query,state.member]),onSelect:id=>chooseMember(id),onPortraitError:portraitDisplayError,onEdge:edge=>{const detail=node('div');for(const event of edge.events)detail.append(node('p','detail-meta',[communicationLabel(event),time(event.at,true)].filter(Boolean).join(' · ')),node('p','detail-text',event.text),node('hr'));openDialog(`${name(edge.from)} → ${name(edge.to)}`,detail);}});
 }
 function renderViews(){
   const focusKey=document.activeElement?.dataset?.focusKey;
@@ -231,7 +239,7 @@ async function refresh(){
     const newEvents=eventTracker.update(state.selectedKey,snapshot.events.map(e=>e.id));state.memberActivityIds=state.tab==='members'?new Set(newEvents):new Set();
     for(const id of newEvents)state.enteringEvents.add(id);
     for(const id of memberTracker.update(state.selectedKey,snapshot.members.map(m=>m.id)))state.enteringMembers.add(id);
-    state.warnings=[...(list.warnings||[]),...(snapshot.warnings||[])];state.error='';state.lastRefresh=new Date().toISOString();
+    state.warnings=[...new Set([...(list.warnings||[]),...(snapshot.warnings||[])])];state.error='';state.lastRefresh=new Date().toISOString();
     $('connection-text').textContent=`已连接 · ${time(state.lastRefresh)} 更新`;$('source-note').textContent=`当前对话记录 · ${time(state.lastRefresh)}`;
   }catch(error){if(current()){clearVisibleHistory();state.error=`读取失败：${error.message}`;$('connection-text').textContent='更新失败 · 可点击刷新重试';}}
   finally{if(current()){state.loading=false;$('refresh').disabled=!state.scope;$('app').setAttribute('aria-busy','false');renderOptions();renderViews();showNotice();if(!state.error)void requestPortraits();}}

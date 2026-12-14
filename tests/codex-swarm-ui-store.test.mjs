@@ -45,13 +45,21 @@ test('只列当前团队，同会话多代保留命名空间、原生身份和�
 test('已确认投递只显示一次，多收件人合并；pending unknown failed 不声称送达',async t=>{
   const f=await fixture(t);
   await f.run('post',{actorId:'A',postId:'sent',to:['leader','B'],text:'已送达'});
-  for(const recipientId of ['leader','B'])await f.run('post-result',{actorId:'A',postId:'sent',recipientId,outcome:'delivered',evidence:'发送成功'});
+  const confirm=recipientId=>f.run('post-result',{actorId:'A',postId:'sent',recipientId,outcome:'delivered',evidence:'发送成功'});
+  await confirm('B');
+  const partial=await f.store.getConversationSnapshot(f.scope);
+  assert.deepEqual(partial.events.find(e=>e.type==='message').to,['B']);
+  assert.deepEqual(partial.events.find(e=>e.type==='outbox').to,['leader']);
+  await confirm('leader');
   for(const outcome of ['pending','unknown','failed']){
     await f.run('post',{actorId:'A',postId:outcome,to:['B'],text:outcome});
     if(outcome!=='pending')await f.run('post-result',{actorId:'A',postId:outcome,recipientId:'B',outcome,evidence:'尚未确认成功'});
   }
   const before=await fs.readFile(path.join(f.dir,'swarm-state.json'),'utf8');
   const s=await f.store.getConversationSnapshot(f.scope),messages=s.events.filter(x=>x.type==='message');
+  const drafts=s.events.filter(e=>e.type==='outbox');
+  assert.deepEqual(drafts.map(e=>e.deliveryStatus).sort(),['failed','pending','unknown']);
+  assert.ok(drafts.every(e=>e.text===e.deliveryStatus&&e.to[0]==='B'));
   assert.equal(messages.length,1);assert.deepEqual(messages[0].to,['leader','B']);assert.equal(messages[0].text,'已送达');
   assert.match(s.warnings.join('\n'),/pending/);assert.match(s.warnings.join('\n'),/unknown/);
   assert.equal(await fs.readFile(path.join(f.dir,'swarm-state.json'),'utf8'),before);
@@ -89,6 +97,20 @@ test('拒绝状态符号链接、生命周期身份不一致、重复帖子与�
   const state=await f.read('swarm-state.json');state.posts[0].deliveries.B.outcome='delivered';await f.write('swarm-state.json',state);
   await assert.rejects(()=>f.store.getConversationSnapshot(f.scope),/投递/);
   state.posts[0].deliveries.B.outcome='pending';state.posts.push(state.posts[0]);await f.write('swarm-state.json',state);await assert.rejects(()=>f.store.getConversationSnapshot(f.scope),/帖子/);
+});
+
+test('读看板只探测写锁存在性，不解析可能已被 Windows 移除的锁目录',async t=>{
+  const f=await fixture(t);
+  const lock=path.join(f.scope.workspace,'.codex-swarm','conversations',f.scope.conversationId+'.member-lifecycle.lock');
+  const realpath=fs.realpath;
+  t.mock.method(fs,'realpath',async (file,...args)=>{
+    if(file===lock)throw Object.assign(new Error('transient lock realpath'),{code:'EBADF'});
+    return realpath(file,...args);
+  });
+  await fs.mkdir(lock);
+  await assert.rejects(()=>f.store.getConversationSnapshot(f.scope),/正在写入/);
+  await fs.rmdir(lock);
+  assert.equal((await f.store.getConversationSnapshot(f.scope)).conversationId,f.scope.conversationId);
 });
 
 test('缺少 runtime 明确失败且不初始化；写入中的状态拒绝混合快照',async t=>{

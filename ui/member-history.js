@@ -1,6 +1,7 @@
+import { communicationLabel } from './dialogue.js';
 import { orderedEvents } from './graph.js';
 
-const types={message:'消息',assignment:'分派',progress:'进展',blocker:'阻塞',verification:'验证',status:'状态'};
+const types={outbox:'未确认送达',message:'消息',assignment:'分派',progress:'进展',blocker:'阻塞',verification:'验证',status:'状态'};
 const statuses={active:'进行中',working:'进行中',pending:'待开始',reported:'已汇报',blocked:'有阻塞',archived:'记录已归档',complete:'已完成',completed:'已完成',waiting:'等待中',idle:'空闲'};
 
 // The caller supplies the already validated conversation snapshot. No global lookup
@@ -32,7 +33,7 @@ export function createMemberHistoryView({snapshot,memberId,document,name,formatT
   for(const event of events){
     const record=node('li','member-history-record');
     const meta=node('div','member-history-meta');
-    meta.append(node('span','member-history-type',types[event.type]));
+    meta.append(node('span','member-history-type',communicationLabel(event)||types[event.type]));
     const time=node('time','member-history-time',timestamp(event.at));if(event.at)time.setAttribute('datetime',event.at);meta.append(time);
     meta.append(node('span','member-history-participants',`发件人：${memberName(event.from)} · 收件人：${Array.isArray(event.to)&&event.to.length?event.to.map(memberName).join('、'):'未记录'}`));
     if(event.memberId)meta.append(node('span','member-history-subject',`关联成员：${memberName(event.memberId)}`));

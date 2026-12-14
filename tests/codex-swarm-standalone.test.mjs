@@ -105,6 +105,12 @@ test('CLI enforces real-binding order, unique reservations and durable unknown o
   await assert.rejects(f.run('bind-agent', { memberId: 'A', agentPath: '/root/other', nativeSucceeded: true, evidence: '试图覆盖' }));
 });
 
+async function report(f,actorId){
+  const postId='report-'+actorId;
+  await f.run('post',{actorId,postId,to:['leader'],text:'请核对已生成的版本和依赖。'});
+  await f.run('post-result',{actorId,postId,recipientId:'leader',outcome:'delivered',evidence:'测试夹具回执'});
+}
+
 test('CLI independent acceptance unlocks dependencies and invalidates changed upstream and downstream files', async t => {
   const f = await fixture(t);
   await f.add('A'); await f.add('B');
@@ -114,6 +120,7 @@ test('CLI independent acceptance unlocks dependencies and invalidates changed up
   await f.life('cancel', 'B', { checkId: early.checkId, nativeNotDispatched: true });
   await f.dispatch('one', 'A');
   await fs.writeFile(path.join(f.workspace, 'one.txt'), '已验证的上游版本');
+  await report(f,'A');
   await f.run('submit', { actorId: 'A', taskId: 'one', dispatchId: 'd-one', submissionId: 's-one', files: ['one.txt'], evidence: '实际文件已写入' });
   await assert.rejects(f.run('accept', { actorId: 'A', taskId: 'one', submissionId: 's-one', evidence: '自验收' }), /独立|负责人/);
   await assert.rejects(f.run('accept', { taskId: 'one', submissionId: 's-one', evidence: 'final 前不得验收' }), /final|生命周期/);
@@ -121,6 +128,7 @@ test('CLI independent acceptance unlocks dependencies and invalidates changed up
   assert.equal((await f.run('accept', { taskId: 'one', submissionId: 's-one', evidence: '测试夹具：独立读取实际产物确认' })).status, 'accepted');
   await f.dispatch('two', 'B');
   await fs.writeFile(path.join(f.workspace, 'two.txt'), '依赖已验收上游');
+  await report(f,'B');
   await f.run('submit', { actorId: 'B', taskId: 'two', dispatchId: 'd-two', submissionId: 's-two', files: ['two.txt'], evidence: '下游完成' });
   await f.complete('B', 'd-two');
   await f.run('accept', { taskId: 'two', submissionId: 's-two', evidence: '下游实际产物已复核' });
@@ -153,6 +161,7 @@ test('CLI preserves unknown context, retires completed members at reliable 80 pe
   const context = { source: 'host', reliable: true, used: 80, limit: 100 };
   assert.equal((await f.blocked('A', { context })).decision, 'blocked_running');
   await fs.writeFile(path.join(f.workspace, 'one.txt'), '需改进版本');
+  await report(f,'A');
   await f.run('submit', { actorId: 'A', taskId: 'one', dispatchId: 'd-one', submissionId: 's-one', files: ['one.txt'], evidence: '初版' });
   await f.complete('A', 'd-one');
   await f.run('reject', { taskId: 'one', submissionId: 's-one', evidence: '独立验收发现问题' });

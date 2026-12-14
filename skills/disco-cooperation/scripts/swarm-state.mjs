@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createStore } from './session.mjs';
 import { fail,object,text,id,bounded,relative,overlaps,digestFile,digest,atomic,locked } from './swarm-files.mjs';
-const fields={init:['goal'],'add-task':['taskId','title','ownerId','writeScopes','dependencies','acceptance'],status:[],board:[],reserve:['taskId','checkId','dispatchId'],'dispatch-confirm':['taskId','dispatchId','nativeSucceeded'],'dispatch-cancel':['taskId','dispatchId','nativeNotDispatched'],submit:['taskId','dispatchId','submissionId','files','evidence'],accept:['taskId','submissionId','evidence'],reject:['taskId','submissionId','evidence'],block:['taskId','reason'],unblock:['taskId'],'cancel-task':['taskId','reason'],post:['postId','to','text'],'post-result':['postId','recipientId','outcome','evidence']};
+const fields={init:['goal'],'add-task':['taskId','title','ownerId','writeScopes','dependencies','acceptance'],status:[],board:[],reserve:['taskId','checkId','dispatchId'],'dispatch-confirm':['taskId','dispatchId','nativeSucceeded'],'dispatch-cancel':['taskId','dispatchId','nativeNotDispatched'],submit:['communicationException','taskId','dispatchId','submissionId','files','evidence'],accept:['taskId','submissionId','evidence'],reject:['taskId','submissionId','evidence'],block:['taskId','reason'],unblock:['taskId'],'cancel-task':['taskId','reason'],post:['postId','to','text'],'post-result':['postId','recipientId','outcome','evidence']};
 const states=['pending','reserved','running','submitted','needs-changes','accepted','cancelled'];
 fields.reassign=['taskId','ownerId','reason'];
 const unique=x=>Array.isArray(x)&&new Set(x).size===x.length;
@@ -26,6 +26,7 @@ function validateState(s,input) {
     if(['submitted','accepted'].includes(t.status)&&!t.submission)fail('缺少交付状态');
     if(t.status==='accepted'&&(!object(t.approval)||t.approval.submissionId!==t.submission.submissionId||t.approval.digest!==t.submission.digest||t.approval.actorId===t.ownerId))fail('验收状态损坏');
   }
+  for(const task of s.tasks)for(const d of task.dispatches)if(d.postStart!==undefined&&(!Number.isSafeInteger(d.postStart)||d.postStart<0||d.postStart>s.posts.length))fail('派工消息范围损坏');
   const visiting=new Set(),visited=new Set();const visit=t=>{if(visiting.has(t.taskId))fail('循环依赖状态损坏');if(visited.has(t.taskId))return;visiting.add(t.taskId);for(const dep of t.dependencies){const next=s.tasks.find(x=>x.taskId===dep);if(!next)fail('依赖任务不存在');visit(next);}visiting.delete(t.taskId);visited.add(t.taskId);};s.tasks.forEach(visit);
   const posts=new Set();for(const p of s.posts){if(!object(p)||!id(p.postId)||posts.has(p.postId)||!id(p.actorId)||!text(p.text)||!unique(p.to)||!p.to.every(id)||!object(p.deliveries)||!p.to.every(to=>object(p.deliveries[to])&&['pending','delivered','failed','unknown'].includes(p.deliveries[to].outcome)&&Array.isArray(p.deliveries[to].history)))fail('公共帖子状态损坏');posts.add(p.postId);}
   if(!s.events.every((e,i)=>object(e)&&e.id===`swarm-${i+1}`&&timestamp(e.at)&&text(e.text)&&id(e.from)&&Array.isArray(e.to)))fail('公共事件状态损坏');
@@ -61,10 +62,13 @@ export function createSwarmState({now=Date.now}={}) {
       if(await bounded(root,file,{optional:true})){state=JSON.parse(await fs.readFile(file,'utf8'));validateState(state,input);if(Date.parse(at)<Date.parse(state.updatedAt))fail('本地时钟回拨');}
       else {if(command!=='init')fail('先 init 创建 Swarm 计划');leader();if(!text(input.goal))fail('缺少计划目标');state={schemaVersion:1,teamId:input.teamId,conversationId:input.conversationId,goal:input.goal,updatedAt:at,tasks:[],posts:[],events:[]};}
       await refresh(root,state);
-      const event=(type,body,to=[])=>state.events.push({id:`swarm-${state.events.length+1}`,seq:state.events.length+1,at,type,from:actor,to,text:body});
+      const event=(type,body,to=[],postId)=>state.events.push({...(postId?{postId}:{}),id:`swarm-${state.events.length+1}`,seq:state.events.length+1,at,type,from:actor,to,text:body});
       const save=async result=>{state.updatedAt=at;validateState(state,input);await bounded(root,file,{optional:true});await atomic(file,state);return result;};
       if(command==='status')return {...state,tasks:state.tasks.map(t=>({...t,effectiveStatus:t.invalidated?'needs-changes':t.status}))};
-      if(command==='board')return {posts:state.posts};
+      if(command==='board')return {
+        posts:state.posts,
+        contacts:team.members.map(({id,role,agentPath})=>({id,role,agentPath,running:state.tasks.some(t=>t.ownerId===id&&t.status==='running')})),
+      };
       if(command==='init'){leader();if(state.goal!==input.goal)fail('计划已存在且目标冲突');return save(state);}
       if(command==='add-task'){
         leader();if(!id(input.taskId)||!text(input.title)||!text(input.acceptance)||!roster.has(input.ownerId)||input.ownerId==='leader')fail('任务需标题、验收条件及唯一名册成员负责人');
@@ -86,7 +90,7 @@ export function createSwarmState({now=Date.now}={}) {
         if(!post.to.includes(input.recipientId)||!['delivered','failed','unknown'].includes(input.outcome)||!text(input.evidence))fail('投递结果需实际收件人与证据');
         const delivery=post.deliveries[input.recipientId];if(delivery.outcome===input.outcome&&delivery.history.at(-1)?.evidence===input.evidence)return post;
         if(delivery.outcome==='delivered')fail('已确认投递不可撤销或重复登记');
-        delivery.outcome=input.outcome;delivery.history.push({at,outcome:input.outcome,evidence:input.evidence});if(input.outcome==='delivered')event('message',post.text,[input.recipientId]);return save(post);
+        delivery.outcome=input.outcome;delivery.history.push({at,outcome:input.outcome,evidence:input.evidence});if(input.outcome==='delivered')event('message',post.text,[input.recipientId],post.postId);return save(post);
       }
       const task=state.tasks.find(t=>t.taskId===input.taskId);if(!task)fail('任务不存在');
       const owned=()=>{if(actor!==task.ownerId)fail('只有任务负责人可提交');};const life=()=>lifecycle(root,dir,input,task.ownerId,team);
@@ -119,9 +123,9 @@ export function createSwarmState({now=Date.now}={}) {
         }
         const m=await life();if(!['ready','completed'].includes(m.status)||m.pending?.checkId!==input.checkId||m.usedDispatchIds.includes(input.dispatchId))fail('生命周期派工凭据无效、已运行或已退役');
         if(task.dispatch?.outcome==='confirmed'&&!task.dispatch.final&&(!matches(m)||m.status!=='completed'))fail('旧派工尚无对应真实 final');
-        const dispatch={dispatchId:input.dispatchId,ownerId:task.ownerId,checkId:input.checkId,outcome:'reserved',at,dependencies:task.dependencies.map(d=>{const dep=state.tasks.find(t=>t.taskId===d);return {taskId:d,submissionId:dep.submission.submissionId,digest:dep.submission.digest};})};
+        const dispatch={postStart:state.posts.length,dispatchId:input.dispatchId,ownerId:task.ownerId,checkId:input.checkId,outcome:'reserved',at,dependencies:task.dependencies.map(d=>{const dep=state.tasks.find(t=>t.taskId===d);return {taskId:d,submissionId:dep.submission.submissionId,digest:dep.submission.digest};})};
         for(const scope of task.writeScopes){const target=path.join(root,scope);let stat;try{stat=await fs.lstat(target);}catch(e){if(e.code!=='ENOENT')throw e;}await bounded(root,target,{optional:true,directory:stat?.isDirectory()??false});}
-        task.dispatch=dispatch;task.dispatches.push(dispatch);task.status='reserved';delete task.invalidated;delete task.approval;return save({...task,dispatchAuthorized:true});
+        task.dispatch=dispatch;task.dispatches.push(dispatch);task.status='reserved';delete task.invalidated;delete task.approval;return save({...task,dispatchAuthorized:true,brief:task.title+'\n验收要求：'+task.acceptance+'\n提交前读 board，向协作成员直发中文方案或问题，收到后答复。每条消息执行 post → send_message → post-result。'});
       }
       if(command==='dispatch-confirm'){
         leader();if(input.nativeSucceeded!==true)fail('只登记原生派工真实成功');if(task.dispatch?.dispatchId!==input.dispatchId||task.dispatch.outcome==='cancelled')fail('派工凭据不匹配');
@@ -137,9 +141,20 @@ export function createSwarmState({now=Date.now}={}) {
         owned();if(!id(input.submissionId)||!text(input.evidence)||!unique(input.files)||!input.files.length)fail('交付需版本 ID、文件与验证证据');if(task.dispatch?.dispatchId!==input.dispatchId||task.dispatch.outcome!=='confirmed'||task.invalidated)fail('交付派工无效或依赖失效');
         const m=await life();if(!matches(m)||!['running','completed'].includes(m.status))fail('生命周期派工不匹配');
         const files=[];for(const value of input.files){const name=relative(value);if(!task.writeScopes.some(s=>name.toLowerCase()===s.toLowerCase()||name.toLowerCase().startsWith(`${s.toLowerCase()}/`)))fail('交付文件不在任务可写范围');files.push(await digestFile(root,name));}files.sort((a,b)=>a.path.localeCompare(b.path));
-        const old=state.tasks.flatMap(t=>t.submissions).find(s=>s.submissionId===input.submissionId);if(old){if(task.submission?.submissionId!==input.submissionId||old.digest!==digest(files)||old.evidence!==input.evidence||old.dispatchId!==input.dispatchId)fail('交付版本 ID 重复或实际摘要冲突');return task;}
+        const old=state.tasks.flatMap(t=>t.submissions).find(s=>s.submissionId===input.submissionId);if(old){if(task.submission?.submissionId!==input.submissionId||old.digest!==digest(files)||old.evidence!==input.evidence||old.communicationException!==input.communicationException||old.dispatchId!==input.dispatchId)fail('交付版本 ID 重复或实际摘要冲突');return task;}
         if(task.status!=='running')fail('必须新派工执行后再提交交付');
-        const submission={submissionId:input.submissionId,ownerId:task.ownerId,dispatchId:input.dispatchId,files,digest:digest(files),evidence:input.evidence,at};task.submission=submission;task.submissions.push(submission);task.status='submitted';event('progress',`任务 ${task.taskId} 提交 ${input.submissionId}，等待独立验收`,['leader']);return save(task);
+        // Scope by append position, not wall time. Retries and old receipts cannot
+        // satisfy a later dispatch. Pre-upgrade dispatches have no boundary.
+        if(input.communicationException!==undefined&&!text(input.communicationException))fail('通信例外需明确说明原因');
+        if(task.dispatch.postStart!==undefined){
+          const posts=state.posts.slice(task.dispatch.postStart);
+          const peerRequired=state.tasks.some(t=>t.ownerId!==actor&&t.status==='running')||
+            posts.some(p=>p.actorId!==actor&&p.actorId!=='leader'&&p.deliveries[actor]?.outcome==='delivered');
+          const sent=posts.some(p=>p.actorId===actor&&p.to.some(to=>to!==actor&&(!peerRequired||to!=='leader')&&p.deliveries[to].outcome==='delivered'));
+          if(!sent&&!input.communicationException)fail('缺少本轮成员直发回执。读 board，向'+(peerRequired?'协作成员':'协作成员或主协调者')+'发送具体方案、问题或答复，执行 post → 原生 send_message → post-result。确实无法通信时填写 communicationException 说明原因。');
+        }
+        if(input.communicationException)event('blocker','任务 '+task.taskId+' 通信例外：'+input.communicationException,['leader']);
+        const submission={...(input.communicationException?{communicationException:input.communicationException}:{}),submissionId:input.submissionId,ownerId:task.ownerId,dispatchId:input.dispatchId,files,digest:digest(files),evidence:input.evidence,at};task.submission=submission;task.submissions.push(submission);task.status='submitted';event('progress',`任务 ${task.taskId} 提交 ${input.submissionId}，等待独立验收`,['leader']);return save(task);
       }
       if(command==='accept'||command==='reject'){
         if(actor===task.ownerId)fail('必须由独立于负责人的成员验收');if(task.submission?.submissionId!==input.submissionId)fail('验收交付版本不匹配');if(!text(input.evidence))fail('验收需实际证据');if(task.invalidated)fail('交付摘要或依赖失效，需新派工返工');await ended();
