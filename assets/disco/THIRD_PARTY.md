@@ -15,6 +15,10 @@
 
 纸纹的字节与此前1.0.2版本相同。材质作为离线 CSS 资源内联，未另行下载字体。
 
+## 主协调者头像
+
+Disco Cooperation 1.0.7 使用 [Harry Du Bois](https://discoelysium.wiki.gg/wiki/Harry_Du_Bois) 页面中 The Expression 对应的 [Portrait_you.png](https://discoelysium.wiki.gg/wiki/File:Portrait_you.png)。随包保存为 `characters/harry.png`，保留 368 × 512 原始 PNG 字节。[来源与校验](characters/harry.json) 单独记录，版权归游戏原权利人，不适用代码的 MIT 许可。
+
 ## 游戏原画与参考截图
 
 本目录 `skills/*` 中的图像是 Disco Elysium 游戏美术，版权属于原权利人；不属于本包原创代码和文档的 MIT 许可范围。来源包不宣称已取得这些图像的通用商用或再分发授权。提供来源和作者信息不改变权利状态。

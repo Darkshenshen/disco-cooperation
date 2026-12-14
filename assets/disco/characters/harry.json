@@ -1,0 +1,14 @@
+{
+  "id": "harry",
+  "name_zh": "哈利·杜博阿",
+  "name_en": "Harry Du Bois",
+  "variant": "The Expression",
+  "file": "harry.png",
+  "width": 368,
+  "height": 512,
+  "source_page": "https://discoelysium.wiki.gg/wiki/Harry_Du_Bois",
+  "source_image": "https://discoelysium.wiki.gg/images/Portrait_you.png?367f94",
+  "retrieved": "2026-12-14",
+  "sha256": "05243b42f0f7e4977fba909996639b31f49c14dc43babd9ef2aeef8976cea92d",
+  "copyright": "Disco Elysium / original rights holders. Excluded from the code license."
+}

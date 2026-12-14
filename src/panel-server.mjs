@@ -76,13 +76,13 @@ export async function createPanelServer({ store, name, title, version, toolPrefi
     return memberChat({scope,snapshot,memberId:args.memberId});
   }));
   server.registerTool(`${toolPrefix}_portraits`, {
-    title: 'Load skill portraits', description: 'Read up to four original packaged skill portraits; app-only and offline.',
+    title: 'Load portraits', description: 'Read up to four original packaged portraits; app-only and offline.',
     inputSchema: { ids: z.array(z.enum(portraitIds)).min(1).max(4) },
     annotations, _meta: { ui: { visibility: ['app'] } },
   }, async ({ids})=>{
     try {
       const structuredContent=await readPortraits(ids);
-      return {content:[{type:'text',text:`Loaded ${structuredContent.portraits.length} packaged skill portraits.`}],structuredContent};
+      return {content:[{type:'text',text:`Loaded ${structuredContent.portraits.length} packaged portraits.`}],structuredContent};
     }catch(error){return {isError:true,content:[{type:'text',text:`${title} portraits: ${error.message}`} ]};}
   });
   return server;

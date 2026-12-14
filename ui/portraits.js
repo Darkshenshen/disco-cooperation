@@ -1,21 +1,23 @@
+import harry from '../assets/disco/characters/harry.json' with {type:'json'};
 import manifest from '../assets/disco/skills/manifest.json' with {type:'json'};
 import { panelToolName } from './panel-config.js';
 
 const catalog=manifest.items.map(({id,name_zh})=>({id,name:name_zh}));
-const candidates=catalog.filter(p=>p.id!=='authority');
-const authority=catalog.find(p=>p.id==='authority');
+const leader={id:harry.id,name:harry.name_zh};
 const cache=new Map();
 let pending=Promise.resolve();
 
-export function portraitFor(memberId) {
-  const key=String(memberId??'');let hash=2166136261;
+export function portraitFor(memberId,conversationId='') {
+  if(memberId==='leader')return {...leader,src:cache.get(leader.id)||''};
+  // A chat's random ID seeds the choice so refreshes and reopened panels agree.
+  const key=JSON.stringify([conversationId,String(memberId??'')]);let hash=2166136261;
   for(const char of key){hash^=char.codePointAt(0);hash=Math.imul(hash,16777619)>>>0;}
-  const portrait=key==='leader'?authority:candidates[hash%candidates.length];
+  const portrait=catalog[hash%catalog.length];
   return {...portrait,src:cache.get(portrait.id)||''};
 }
 
-export function ensurePortraits(bridge,memberIds) {
-  const ids=[...new Set(memberIds.map(id=>portraitFor(id).id))];
+export function ensurePortraits(bridge,memberIds,conversationId='') {
+  const ids=[...new Set(memberIds.map(id=>portraitFor(id,conversationId).id))];
   // Queue batches so overlapping refreshes share cached results and never duplicate a load.
   const task=pending.catch(()=>{}).then(async()=>{
     const missing=ids.filter(id=>!cache.has(id));

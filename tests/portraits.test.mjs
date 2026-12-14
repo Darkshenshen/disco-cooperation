@@ -14,6 +14,25 @@ test('all 24 shipped skill originals retain source hashes and dimensions', async
   }
 });
 
+test('only the leader uses the original in-game Harry portrait, with stable per-chat skill choices', async () => {
+  const ui=await import('../ui/portraits.js?leader');
+  const manifest=JSON.parse(await readFile(new URL('../assets/disco/skills/manifest.json',import.meta.url),'utf8'));
+  const skills=new Set(manifest.items.map(item=>item.id));
+  const choices=chat=>Array.from({length:512},(_,i)=>ui.portraitFor('agent-'+i,chat).id);
+  assert.deepEqual(new Set(choices('chat-a')),skills);
+  assert.notDeepEqual(choices('chat-a'),choices('chat-b'));
+  const bridge={callServerTool:async ({arguments:{ids}})=>({structuredContent:await readPortraits(ids)})};
+  await ui.ensurePortraits(bridge,['leader','agent-0'],'chat-a');
+  const leader=ui.portraitFor('leader','chat-a');
+  assert.equal(leader.name,'哈利·杜博阿');
+  assert.deepEqual(ui.portraitFor('leader','chat-b'),leader);
+  const bytes=Buffer.from(leader.src.split(',')[1],'base64');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),'05243b42f0f7e4977fba909996639b31f49c14dc43babd9ef2aeef8976cea92d');
+  const child=ui.portraitFor('agent-0','chat-a');
+  assert.ok(skills.has(child.id));
+  assert.deepEqual(Buffer.from(child.src.split(',')[1],'base64'),await readFile(new URL('../assets/disco/skills/'+child.id+'.png',import.meta.url)));
+});
+
 test('portrait reads are allowlisted, bounded, deduplicated and preserve original bytes', async () => {
   const result=await readPortraits(['logic','authority','logic']);
   assert.deepEqual(result.portraits.map(p=>p.id),['logic','authority']);
@@ -24,7 +43,7 @@ test('portrait reads are allowlisted, bounded, deduplicated and preserve origina
 
 test('browser portrait cache batches and deduplicates concurrent callers with stable mappings', async () => {
   const ui=await import(`../ui/portraits.js?batch=${Date.now()}`);
-  assert.equal(ui.portraitFor('leader').id,'authority');
+  assert.equal(ui.portraitFor('leader').id,'harry');
   const ids=Array.from({length:40},(_,i)=>`member-${i}`);
   const mapping=ids.map(id=>ui.portraitFor(id).id);
   assert.deepEqual(ids.map(id=>ui.portraitFor(id).id),mapping);

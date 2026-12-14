@@ -1,7 +1,7 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps';
 import { panelConfig, panelToolName } from './panel-config.js';
 import { orderedEvents, filterEvents, replayEvents, decodeToolResult, validateSnapshot } from './graph.js';
-import { portraitFor, ensurePortraits } from './portraits.js';
+import { portraitFor as resolvePortrait, ensurePortraits } from './portraits.js';
 import { eventPresentation, lifecycleSummary, createPortraitLoader } from './dialogue.js';
 import { buildOverview, latestSpeakerMessage, createRecordTracker, effectiveMemberStatus, memberRecentActivity } from './overview.js';
 import { createDisplayRequest } from './display.js';
@@ -26,11 +26,12 @@ function node(tag, className, text) { const el = document.createElement(tag); if
 function time(at, full = false) { const date = new Date(at); return Number.isNaN(date.getTime()) ? '时间未记录' : date.toLocaleString('zh-CN',full ? {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false} : {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); }
 function name(id) { return id === 'leader' ? '主协调者' : state.snapshot?.members.find(m => m.id === id)?.name || id || '团队'; }
 function badge(status) { return node('span', `badge ${/^[a-z]+$/.test(status) ? status : ''}`, labels[status] || status || '未登记'); }
+const portraitFor=id=>resolvePortrait(id,state.scope?.conversationId);
 function avatar(id) {
   const portrait=portraitFor(id),teamKey=state.selectedKey;const box=node('span','avatar skill-portrait');
   const fallback=node('span','portrait-fallback',id==='leader'?'主':String(id||'·').slice(0,2));
   fallback.setAttribute('aria-hidden','true');box.append(fallback);box.title=`${name(id)} · ${portrait.name}`;
-  if(portrait.src){const img=node('img','portrait-image');img.width=720;img.height=1000;img.alt=`${name(id)}的技能头像：${portrait.name}`;img.decoding='async';img.onload=()=>{fallback.hidden=true;};img.onerror=()=>{img.hidden=true;fallback.hidden=false;if(box.isConnected&&teamKey===state.selectedKey)portraitDisplayError();};img.src=portrait.src;box.append(img);}
+  if(portrait.src){const img=node('img','portrait-image');img.width=720;img.height=1000;img.alt=`${name(id)}的${id==='leader'?'角色':'技能'}头像：${portrait.name}`;img.decoding='async';img.onload=()=>{fallback.hidden=true;};img.onerror=()=>{img.hidden=true;fallback.hidden=false;if(box.isConnected&&teamKey===state.selectedKey)portraitDisplayError();};img.src=portrait.src;box.append(img);}
   return box;
 }
 function showPortraitNotice(){ $('portrait-notice').hidden=!state.portraitError;$('portrait-error').textContent=state.portraitError;$('retry-portraits').disabled=!state.connected; }
@@ -206,7 +207,7 @@ const memberChat=createMemberChatOpener({
   onChange:updateMemberChatControls,
 });
 const requestDisplay=createDisplayRequest(bridge);
-const portraitLoader=createPortraitLoader(ids=>ensurePortraits(bridge,ids));
+const portraitLoader=createPortraitLoader(ids=>ensurePortraits(bridge,ids,state.scope?.conversationId));
 async function requestPortraits(retry=false){
   if(!state.connected||!state.snapshot)return;
   const generation=state.generation,key=state.selectedKey;
@@ -256,11 +257,11 @@ $('close-dialog').onclick=closeDialog;$('dialog-backdrop').onclick=e=>{if(e.targ
 $('artwork-credit').onclick=()=>{
   const body=node('div'),fields=node('dl','detail-fields');
   for(const [label,value] of [
-    ['作品','Disco Elysium · 24 张技能原画'],
+    ['作品','Disco Elysium · 哈利·杜博阿与 24 张技能原画'],
     ['作者','Aleksander Rostov（来源相册署名）'],
-    ['图像','保留 720 × 1000 原始 PNG；界面按比例缩放显示。'],
+    ['图像','主协调者使用游戏默认肖像 The Expression（368 × 512），子智能体使用技能原画（720 × 1000）。'],
     ['归属','原画版权归原权利人，不适用本项目原创代码的 MIT 许可。提供来源与署名不代表另行取得商用或再分发授权。'],
-    ['来源','用户指定的 Imgur 第三方相册；逐张来源和原图校验信息保存在随包素材清单中。'],
+    ['来源','哈利头像来自 Disco Elysium Wiki，技能原画来自 Imgur 相册。随包清单保留原图来源和校验信息。'],
   ])fields.append(node('dt','',label),node('dd','',value));
   const url='https://imgur.com/a/disco-elysium-skills-art-aleksander-rostov-Lc9Lzew';
   const link=node('a','text-button','查看来源相册 ↗');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
